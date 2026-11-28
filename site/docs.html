@@ -73,6 +73,7 @@
             <li>When it's live, the card turns green and shows its address.</li>
           </ol>
           <p>Without a Dockerfile, Railpack builds the app. If the repo has a Dockerfile, that is used instead. Apps should listen on the <code>PORT</code> variable (3000 unless you set another port).</p>
+          <p>If Railpack starts the wrong command (for example a Heroku <code>Procfile</code> that expects Heroku's paths, or a Flask app that isn't <code>main.py</code>), set a variable named <code>RAILPACK_START_CMD</code> to the command to run, such as <code>gunicorn --bind 0.0.0.0:$PORT app:app</code>, and deploy again. A failed start prints the app's last output in the deploy log.</p>
         </article>
 <article id="domains">
           <h2>Domains and HTTPS</h2>

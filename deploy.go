@@ -144,7 +144,7 @@ func (a *App) runDeploy(id, serviceID int64, image string) {
 	}
 	step("Waiting for the app to accept connections on port %d", port)
 	if err := waitHealthy(ctx, name, port, 90*time.Second); err != nil {
-		logs, _ := docker(ctx, "logs", "--tail", "40", name)
+		logs, _ := dockerCombined(ctx, "logs", "--tail", "40", name) // apps write errors to stderr: read both streams
 		fmt.Fprintln(logf, logs)
 		a.removeContainer(ctx, name)
 		fail(err)
