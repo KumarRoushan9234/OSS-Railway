@@ -8,307 +8,323 @@
 <meta property="og:title" content="OSS Railway: deploy anything to your own server">
 <meta property="og:description" content="One command on your VPS, then deploy repos, images and databases from a web dashboard.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#0f5b5c">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f5b5c'/%3E%3Cpath d='M9 22h14M9 16h14M9 10h14' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#17150f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2317150f'/%3E%3Cpath d='M7 22h18M9 22v3M15 22v3M21 22v3M7 14h18M9 14v3M15 14v3M21 14v3' stroke='%23ffc247' stroke-width='2.5' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/instrument-sans-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
 
-<div class="ticker" aria-hidden="true">
-  <div class="ticker-track">
-    <span><b>ALPHA</b> still being built</span><span>ONE COMMAND INSTALL</span><span>AUTOMATIC HTTPS</span><span>POSTGRES · MYSQL · REDIS · MONGODB</span><span>PUSH TO DEPLOY</span><span>NO DOCKERFILE NEEDED</span><span>2FA + PASSKEYS</span><span>MCP FOR AI AGENTS</span><span>APACHE-2.0</span>
-    <span><b>ALPHA</b> still being built</span><span>ONE COMMAND INSTALL</span><span>AUTOMATIC HTTPS</span><span>POSTGRES · MYSQL · REDIS · MONGODB</span><span>PUSH TO DEPLOY</span><span>NO DOCKERFILE NEEDED</span><span>2FA + PASSKEYS</span><span>MCP FOR AI AGENTS</span><span>APACHE-2.0</span>
-  </div>
-</div>
-
 <nav class="top" aria-label="Main">
-  <div class="wrap">
-    <a class="brand" href="./">
-      <svg width="30" height="30" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f5b5c"/><path d="M9 22h14M9 16h14M9 10h14" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>
-      OSS Railway
-    </a>
-    <div class="links" id="links">
-      <a href="#why">Why</a>
-      <a href="#install">Install</a>
-      <a href="#pick">Pick your path</a>
-      <a href="#ways">What you can run</a>
-      <a href="#features">Features</a>
-      <a href="docs.html">Docs</a>
-      <a class="gh" href="https://github.com/KumarRoushan9234/OSS-Railway">GitHub</a>
-    </div>
-    <button class="btn sm menu" aria-label="Menu" aria-expanded="false" aria-controls="links">Menu</button>
-    <a class="btn sm hot" href="https://github.com/KumarRoushan9234/OSS-Railway">GitHub →</a>
-  </div>
+<div class="wrap">
+<a class="brand" href="./">
+<svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#17150f"/><path d="M7 22h18M9 22v3M15 22v3M21 22v3M7 14h18M9 14v3M15 14v3M21 14v3" stroke="#ffc247" stroke-width="2.5" stroke-linecap="round"/></svg>
+OSS Railway
+</a>
+<div class="links" id="links">
+<a href="#route">How it works</a>
+<a href="#run">What you can run</a>
+<a href="#install">Install</a>
+<a href="#features">Features</a>
+<a href="docs.html">Docs</a>
+</div>
+<button class="btn sm menu" aria-label="Menu" aria-expanded="false" aria-controls="links">Menu</button>
+<a class="btn sm hot" href="https://github.com/KumarRoushan9234/OSS-Railway">GitHub →</a>
+</div>
 </nav>
 
-<header class="hero" data-chart="multi" data-seed="4" data-tone="lime">
-  <div class="wrap">
-    <div>
-      <div class="badge eyebrow"><span class="dot-live"></span> Alpha · v0.1 · open source</div>
-      <h1 class="display">Deploy <em>anything</em> to your own server.</h1>
-      <p class="lead">One command turns any VPS into a deploy platform. Push code, pick an image, add a database. HTTPS, logs, metrics and alerts come with it. No Dockerfile, no CI pipeline, no proxy config.</p>
-      <div class="actions">
-        <a class="btn hot" href="#install">Install in one command →</a>
-        <a class="btn" href="docs.html">Read the docs</a>
-      </div>
-    </div>
-    <div class="art" aria-hidden="true">
-      <div class="sun"></div><div class="moon"></div><div class="tri"></div><div class="blob"></div><div class="dots"></div>
-      <svg class="zig" viewBox="0 0 90 30"><path d="M3 24 18 6 33 24 48 6 63 24 78 6 87 15"/></svg>
-      <div class="cards">
-        <div class="card-mini"><b>web</b><span>GitHub · you/shop</span></div>
-        <div class="card-mini sel"><b>db</b><span>Postgres 17</span></div>
-        <div class="card-mini"><b>worker</b><span>ghcr.io/you/worker</span></div>
-        <div class="card-mini"><b>cache</b><span>Redis 7</span></div>
-      </div>
-    </div>
-  </div>
+<header class="hero">
+<div class="wrap">
+<div>
+<div class="badge"><span class="dot"></span> Alpha · open source · Apache-2.0</div>
+<h1>Deploy to your <u>own server</u>.</h1>
+<p class="lead">One command turns any VPS into a deploy platform. Push code, pick an image, add a database. HTTPS, logs, metrics and alerts come with it.</p>
+<div class="cmd">
+<span class="p">$</span>
+<code id="hero-cmd">npx oss-railway setup root@YOUR_SERVER_IP</code>
+<button class="btn sm" data-copy="npx oss-railway setup root@YOUR_SERVER_IP">Copy</button>
+</div>
+<div class="actions">
+<a class="btn hot" href="#install">Other ways to install</a>
+<a class="btn" href="docs.html">Read the docs</a>
+</div>
+</div>
+
+<div class="board" aria-label="Example services on one server">
+<div class="board-head"><span>Services</span><b>203-0-113-7.sslip.io</b></div>
+<ul class="rows" id="rows">
+<li><span class="name">web</span><span class="src">github · you/shop</span><span class="st" data-s="live">LIVE</span></li>
+<li><span class="name">db</span><span class="src">postgres 17</span><span class="st" data-s="live">LIVE</span></li>
+<li><span class="name">cache</span><span class="src">redis 7</span><span class="st" data-s="live">LIVE</span></li>
+<li id="next-row"><span class="name">worker</span><span class="src">ghcr.io/you/worker</span><span class="st" data-s="live">LIVE</span></li>
+</ul>
+<div class="board-foot"><span>HTTPS automatic</span><span>Panel + Caddy idle: ~45 MB</span></div>
+</div>
+</div>
 </header>
 
-<div class="numbers" data-chart="bars" data-seed="2" data-tone="ink">
-  <div class="wrap stagger">
-    <div class="num reveal"><b data-count="1">1</b><span>command to install</span></div>
-    <div class="num reveal"><b data-count="65" data-prefix="~" data-suffix=" MB">~65 MB</b><span>RAM: panel + Caddy</span></div>
-    <div class="num reveal"><b data-count="4">4</b><span>databases, one click</span></div>
-    <div class="num reveal"><b data-count="3">3</b><span>desktop installers</span></div>
-    <div class="num reveal"><b data-count="0">0</b><span>telemetry</span></div>
-  </div>
-</div>
-
-<div class="marquee" aria-hidden="true">
-  <div class="marquee-track">
-    <span>Node</span><span>Python</span><span>Go</span><span>PHP</span><span>Ruby</span><span>Java</span><span>Rust</span><span>.NET</span><span>Elixir</span><span>Docker</span><span>Postgres</span><span>MySQL</span><span>Redis</span><span>MongoDB</span>
-    <span>Node</span><span>Python</span><span>Go</span><span>PHP</span><span>Ruby</span><span>Java</span><span>Rust</span><span>.NET</span><span>Elixir</span><span>Docker</span><span>Postgres</span><span>MySQL</span><span>Redis</span><span>MongoDB</span>
-  </div>
-</div>
+<div class="track" aria-hidden="true"></div>
 
 <main>
 <section class="block" id="why">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">Why this exists</div>
-      <h2 class="display">Railway's feel. Your server. Your rules.</h2>
-      <p>Hosted platforms are great until the bill, the lock-in or the data question shows up. Self-hosted ones are great until you spend a weekend on them. This tries to be the short path between the two.</p>
-    </div>
-    <div class="picks stagger">
-      <div class="pick reveal" data-chart="line" data-seed="5" data-tone="ink" data-fit="stretch"><div class="eyebrow">Fastest start</div><h3>One command</h3><p>Install on a bare VPS or from your laptop over SSH. Docker, HTTPS and the panel are set up for you, and nothing you already run is touched.</p></div>
-      <div class="pick reveal" data-chart="bars" data-seed="6" data-tone="ink" data-fit="stretch"><div class="eyebrow">Lightest</div><h3>~65 MB</h3><p>One Go binary and one SQLite file, plus Caddy. Measured on a real 16 GB VM next to other services, not on a clean demo box.</p></div>
-      <div class="pick reveal" data-chart="scatter" data-seed="7" data-tone="ink" data-fit="stretch"><div class="eyebrow">Most careful</div><h3>Locked down</h3><p>Two-factor, passkeys, an audit log, encrypted secrets, read-only API tokens. The installer never switches a firewall on for you.</p></div>
-      <div class="pick reveal" data-chart="multi" data-seed="8" data-tone="teal" data-fit="stretch"><div class="eyebrow">Yours</div><h3>No lock-in</h3><p>Apache-2.0, no accounts, no telemetry. Logs stay on your machines, and AI analysis can run on your own computer.</p></div>
-    </div>
-  </div>
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">Footprint</div>
+<h2>Small enough to sit beside what you already run.</h2>
+<p>One Go binary and a SQLite file, plus Caddy for HTTPS. Measured while it ran next to other services, not on a clean demo box.</p>
+</div>
+<div class="figure">
+<div class="plot reveal" id="plot">
+<h3>Idle memory</h3>
+<p class="sub">Compared with the 1 GB minimum server</p>
+<div class="bar"><span>panel</span><div class="track-bar"><div class="fill" style="--w:2.5%"></div></div><span>26 MiB</span></div>
+<div class="bar"><span>caddy</span><div class="track-bar"><div class="fill" style="--w:1.8%"></div></div><span>18 MiB</span></div>
+<div class="bar total"><span>total</span><div class="track-bar"><div class="fill" style="--w:4.3%"></div></div><span>44 MiB</span></div>
+<div class="scale"><span>0</span><span>1 GB</span></div>
+</div>
+<div class="caption reveal">
+<div><b>44 MiB</b>idle, from <code>docker stats</code> on a 16 GB Azure VM with ten other containers running.</div>
+<p>Building apps needs more while it runs: 2 GB or more is comfortable, and the installer adds swap on small servers.</p>
+</div>
+</div>
+<div class="facts">
+<div class="fact reveal"><b>1</b><span>command to install</span></div>
+<div class="fact reveal"><b>4</b><span>databases, one click</span></div>
+<div class="fact reveal"><b>9</b><span>languages, no Dockerfile</span></div>
+<div class="fact reveal"><b>0</b><span>telemetry</span></div>
+</div>
+</div>
+</section>
+
+<section class="block route" id="route">
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">How a deploy runs</div>
+<h2>From push to live, one stop at a time.</h2>
+</div>
+<div class="reveal" id="route-app">
+<div class="line" role="tablist" aria-label="Deploy stages" id="line">
+<button class="stop" role="tab" aria-selected="true"><i>1</i>Push</button>
+<button class="stop" role="tab" aria-selected="false"><i>2</i>Build</button>
+<button class="stop" role="tab" aria-selected="false"><i>3</i>Check</button>
+<button class="stop" role="tab" aria-selected="false"><i>4</i>Switch</button>
+<button class="stop" role="tab" aria-selected="false"><i>5</i>Live</button>
+</div>
+<div class="stage" role="tabpanel" aria-live="polite">
+<div><h3 id="stage-title"></h3><p id="stage-text"></p></div>
+<pre class="log" id="stage-log"></pre>
+</div>
+</div>
+</div>
+</section>
+
+<section class="block" id="run">
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">What you can run</div>
+<h2>Repos, images, databases, and what's already there.</h2>
+</div>
+<div class="bento">
+<div class="tile wide reveal">
+<h3>GitHub repositories</h3>
+<p>A private GitHub App that only sees the repos you pick. Every push redeploys.</p>
+<div class="mini">
+<div class="sel"><span>you/shop</span><em>private · main</em></div>
+<div><span>you/api</span><em>main</em></div>
+<div><span>you/docs</span><em>main</em></div>
+</div>
+</div>
+<div class="tile wide reveal">
+<h3>Databases</h3>
+<p>Postgres, MySQL, Redis and MongoDB. Drag a line to an app and it gets the connection string.</p>
+<div class="chips"><span class="chip">Postgres 17</span><span class="chip">MySQL 8.4</span><span class="chip">Redis 7</span><span class="chip">MongoDB 8</span></div>
+<pre class="snip"><span class="d"># in your app's variables</span>
+DATABASE_URL=<span class="a">${{db.DATABASE_URL}}</span>
+REDIS_URL=<span class="a">${{cache.REDIS_URL}}</span></pre>
+</div>
+<div class="tile reveal">
+<h3>No Dockerfile</h3>
+<p>Railpack detects the language and builds. A Dockerfile in the repo is used if there is one.</p>
+<div class="chips"><span class="chip">Node</span><span class="chip">Python</span><span class="chip">Go</span><span class="chip">PHP</span><span class="chip">Ruby</span><span class="chip">Java</span><span class="chip">Rust</span><span class="chip">.NET</span><span class="chip">Elixir</span></div>
+</div>
+<div class="tile reveal">
+<h3>Docker images</h3>
+<p>Paste any public image. You get an HTTPS address with no DNS setup.</p>
+<pre class="snip">nginx:alpine
+<span class="g">https://web.203-0-113-7.sslip.io</span></pre>
+</div>
+<div class="tile reveal">
+<h3>Already on the server</h3>
+<p>Containers that were running before show up too. Adopt one for logs, metrics and alerts, without changing it.</p>
+<div class="mini"><div class="ghost"><span>blog</span><em>external</em></div><div class="sel"><span>api</span><em>adopted</em></div></div>
+</div>
+<div class="tile wide reveal">
+<h3>AI agents</h3>
+<p>Scoped API tokens and an MCP endpoint, so an agent can read logs and deploy.</p>
+<pre class="snip">claude mcp add --transport http oss-railway \
+  https://YOUR_PANEL/api/mcp \
+  --header "Authorization: Bearer <span class="a">ossr_…</span>"</pre>
+</div>
+<div class="tile wide reveal">
+<h3>Desktop app</h3>
+<p>Every server in one window: CPU, memory, services, alerts and ports, plus logs, deploy and restart.</p>
+<a class="btn sm" href="#desktop">Downloads</a>
+</div>
+</div>
+</div>
 </section>
 
 <section class="block install" id="install">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">Install</div>
-      <h2 class="display">From empty server to live app in minutes.</h2>
-    </div>
-    <div class="cols">
-      <div class="reveal">
-        <div class="tabs" role="tablist" aria-label="Install method">
-          <button class="tab" role="tab" data-install="vps" aria-selected="true">On the server</button>
-          <button class="tab" role="tab" data-install="laptop" aria-selected="false">From your laptop</button>
-          <button class="tab" role="tab" data-install="docker" aria-selected="false">With Docker</button>
-        </div>
-        <div class="term">
-          <div class="term-bar"><i></i><i></i><i></i><button class="btn sm" id="copy-install" data-text="">Copy</button></div>
-<pre id="term-out" aria-live="polite">$ curl -fsSL https://raw.githubusercontent.com/KumarRoushan9234/OSS-Railway/main/install.sh | sh</pre>
-        </div>
-        <p class="muted" style="margin-top:16px;font-size:14px">Ubuntu, Debian, RHEL, Fedora, Rocky or Alma · x86-64 or ARM64 · 1 GB RAM minimum · ports 80 and 443 open.</p>
-      </div>
-      <div class="steps reveal">
-        <div class="step"><div><h3>Run the command</h3><p>It installs Docker if missing and starts the panel and Caddy. Existing containers and firewall rules are left alone.</p></div></div>
-        <div class="step"><div><h3>Open the address</h3><p>You get a real HTTPS address like <code>https://203-0-113-7.sslip.io</code> right away. No DNS needed.</p></div></div>
-        <div class="step"><div><h3>Claim it with the setup code</h3><p>The one-time code in the output creates your admin account. Then turn on two-factor.</p></div></div>
-        <div class="step"><div><h3>Deploy something</h3><p>Connect GitHub, paste an image, or add a database. Press <b>N</b> anywhere.</p></div></div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<section class="block quiz" id="pick" data-chart="multi" data-seed="9" data-tone="lime">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">Pick your path</div>
-      <h2 class="display">Three questions. Your first steps.</h2>
-      <p>Answer them and the checklist on the right fills in.</p>
-    </div>
-    <div class="quiz-grid">
-      <div>
-        <div class="q reveal"><h3><b>1</b> Where does your server live?</h3><div class="opts">
-          <button class="opt" data-q="where" data-v="vps" aria-pressed="false">A VPS with a public IP</button>
-          <button class="opt" data-q="where" data-v="home" aria-pressed="false">A machine at home</button>
-          <button class="opt" data-q="where" data-v="none" aria-pressed="false">I don't have one yet</button></div></div>
-        <div class="q reveal"><h3><b>2</b> What are you deploying?</h3><div class="opts">
-          <button class="opt" data-q="what" data-v="repo" aria-pressed="false">A GitHub repo</button>
-          <button class="opt" data-q="what" data-v="nodock" aria-pressed="false">Code with no Dockerfile</button>
-          <button class="opt" data-q="what" data-v="image" aria-pressed="false">A Docker image</button>
-          <button class="opt" data-q="what" data-v="db" aria-pressed="false">A database</button></div></div>
-        <div class="q reveal"><h3><b>3</b> Who needs access?</h3><div class="opts">
-          <button class="opt" data-q="who" data-v="me" aria-pressed="false">Just me</button>
-          <button class="opt" data-q="who" data-v="team" aria-pressed="false">My team</button>
-          <button class="opt" data-q="who" data-v="ai" aria-pressed="false">AI agents too</button></div></div>
-      </div>
-      <aside class="result reveal" id="quiz-result" aria-live="polite">
-        <div class="eyebrow">Your checklist</div>
-        <h3 id="quiz-title">Start with question 1</h3>
-        <ol id="quiz-steps"><li>Answer a question and your steps show up here.</li></ol>
-        <div class="tags" id="quiz-tags"></div>
-        <a class="btn" href="#install">Install →</a>
-      </aside>
-    </div>
-  </div>
-</section>
-
-<section class="block ways" id="ways">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">What you can run</div>
-      <h2 class="display">Same server. Four ways in.</h2>
-      <p>Pick one and see what you click and what you get.</p>
-    </div>
-    <div class="reveal">
-      <div class="tabs" role="tablist" aria-label="Ways to deploy">
-        <button class="tab" role="tab" data-way="github" aria-selected="true">GitHub</button>
-        <button class="tab" role="tab" data-way="image" aria-selected="false">Docker image</button>
-        <button class="tab" role="tab" data-way="db" aria-selected="false">Database</button>
-        <button class="tab" role="tab" data-way="agent" aria-selected="false">AI agent</button>
-      </div>
-      <div class="panel">
-        <div><pre id="way-code"></pre></div>
-        <div class="get" data-chart="bars" data-seed="3" data-tone="ink" data-fit="stretch"><div class="eyebrow">You get</div><h3 id="way-title"></h3><ul id="way-get"></ul></div>
-      </div>
-    </div>
-  </div>
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">Install</div>
+<h2>From an empty server to a live app in minutes.</h2>
+</div>
+<div class="cols">
+<div class="reveal">
+<div class="tabs" role="tablist" aria-label="Install method">
+<button class="tab" role="tab" data-install="laptop" aria-selected="true">From your laptop</button>
+<button class="tab" role="tab" data-install="vps" aria-selected="false">On the server</button>
+<button class="tab" role="tab" data-install="docker" aria-selected="false">With Docker</button>
+</div>
+<div class="term">
+<div class="term-bar"><i></i><i></i><i></i><button class="btn sm" id="copy-install" data-copy="npx oss-railway setup root@203.0.113.7">Copy</button></div>
+<pre id="term-out" aria-live="polite">$ npx oss-railway setup root@203.0.113.7</pre>
+</div>
+<p class="note">Ubuntu, Debian, RHEL, Fedora, Rocky or Alma · x86-64 or ARM64 · 1 GB RAM minimum · ports 80 and 443 open.</p>
+</div>
+<div class="steps reveal">
+<div class="step"><div><h3>Run the command</h3><p>It installs Docker if missing and starts the panel and Caddy. Existing containers and firewall rules are left alone.</p></div></div>
+<div class="step"><div><h3>Open the address</h3><p>You get a real HTTPS address like <code>https://203-0-113-7.sslip.io</code> right away. No DNS needed.</p></div></div>
+<div class="step"><div><h3>Claim it with the setup code</h3><p>The one-time code in the output creates your admin account. Then turn on two-factor.</p></div></div>
+<div class="step"><div><h3>Deploy something</h3><p>Connect GitHub, paste an image, or add a database. Press <code>N</code> anywhere.</p></div></div>
+</div>
+</div>
+</div>
 </section>
 
 <section class="block" id="features">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">The directory</div>
-      <h2 class="display">Every feature, and how far it's tested.</h2>
-      <p>No marketing gloss. <span class="pill ok">Tested</span> means it ran end to end on a real server or real service. <span class="pill local">Local</span> means it passed on my computer only. <span class="pill no">Not yet</span> means it's built but never tried for real.</p>
-    </div>
-    <div class="chips reveal" role="group" aria-label="Filter features">
-      <button class="chip" data-cat="all" aria-pressed="true">All</button>
-      <button class="chip" data-cat="deploy" aria-pressed="false">Deploy</button>
-      <button class="chip" data-cat="data" aria-pressed="false">Data</button>
-      <button class="chip" data-cat="security" aria-pressed="false">Security</button>
-      <button class="chip" data-cat="monitor" aria-pressed="false">Monitoring</button>
-      <button class="chip" data-cat="access" aria-pressed="false">Access</button>
-    </div>
-    <div class="table-wrap reveal">
-      <table class="dir">
-        <thead><tr><th>Feature</th><th>Group</th><th>Status</th></tr></thead>
-        <tbody>
-          <tr data-cat="deploy"><td><b>GitHub push-to-deploy</b><span class="d">GitHub App, private repos, webhook redeploys on every push.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="deploy"><td><b>Builds without a Dockerfile</b><span class="d">Railpack detects Node, Python, Go, PHP, Ruby, Java, Rust, .NET, Elixir.</span></td><td>Deploy</td><td><span class="pill ok" id="st-railpack">Tested</span></td></tr>
-          <tr data-cat="deploy"><td><b>Docker image deploys</b><span class="d">Any public image, with variables, ports and custom domains.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="deploy"><td><b>Health-checked switch and rollback</b><span class="d">The old version serves until the new one passes; last 3 builds kept.</span></td><td>Deploy</td><td><span class="pill local">Local</span></td></tr>
-          <tr data-cat="deploy"><td><b>Automatic HTTPS</b><span class="d">Caddy with Let's Encrypt, free <code>sslip.io</code> addresses, custom domains.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="data"><td><b>One-click databases</b><span class="d">Postgres, MySQL, Redis, MongoDB, linked by dragging a line.</span></td><td>Data</td><td><span class="pill ok">Postgres</span> <span class="pill local">Others local</span></td></tr>
-          <tr data-cat="data"><td><b>Daily backups</b><span class="d">Postgres and MySQL, 7 kept, download from the dashboard.</span></td><td>Data</td><td><span class="pill local">Local</span></td></tr>
-          <tr data-cat="security"><td><b>Two-factor sign-in</b><span class="d">Authenticator app, recovery codes, emailed one-time link if you lose your phone.</span></td><td>Security</td><td><span class="pill ok">App</span> <span class="pill local">Email link: local</span></td></tr>
-          <tr data-cat="security"><td><b>Passkeys</b><span class="d">Windows Hello, Touch ID, phone or security key.</span></td><td>Security</td><td><span class="pill no">Not yet</span> <span class="d">on a real device</span></td></tr>
-          <tr data-cat="security"><td><b>Audit log and password change</b><span class="d">Every sign-in and change recorded; request contents never stored.</span></td><td>Security</td><td><span class="pill local">Local</span></td></tr>
-          <tr data-cat="monitor"><td><b>Adopt what's already running</b><span class="d">Containers that were on the server before show on the canvas. One click adopts one, or a whole Compose project, for logs, metrics, alerts, restart/stop/start and limits, without changing it.</span></td><td>Monitoring</td><td><span class="pill local">Local</span></td></tr>
-          <tr data-cat="monitor"><td><b>Server view</b><span class="d">Every listening port with its container, every container including ones you started by hand, volumes, disk.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="monitor"><td><b>CPU and memory limits</b><span class="d">Applied live, allocation split across services, suggestions from real usage.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="monitor"><td><b>Metrics and searchable logs</b><span class="d">CPU, memory, network, disk per service; logs kept 7 days.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="monitor"><td><b>Alerts and daily report</b><span class="d">Crashes, out-of-memory, failed deploys, full disk, by email, Slack or Discord.</span></td><td>Monitoring</td><td><span class="pill ok">Crash alerts</span> <span class="pill local">Email: local</span> <span class="pill no">Slack/Discord not yet</span></td></tr>
-          <tr data-cat="monitor"><td><b>AI log analysis</b><span class="d">"Explain with AI" on failed deploys using Ollama or any OpenAI-compatible API.</span></td><td>Monitoring</td><td><span class="pill local">Local</span></td></tr>
-          <tr data-cat="access"><td><b>API tokens and MCP for agents</b><span class="d">Read-only or full tokens with expiry; MCP tools to read logs and deploy.</span></td><td>Access</td><td><span class="pill ok">Over HTTPS</span> <span class="pill no">Claude app not yet</span></td></tr>
-          <tr data-cat="access"><td><b>Remote access</b><span class="d">Cloudflare Tunnel: no public IP or open ports needed.</span></td><td>Access</td><td><span class="pill ok">Tested</span></td></tr>
-          <tr data-cat="access"><td><b>Desktop app</b><span class="d">Manage many servers; tokens in your system keychain; log analysis on your own computer.</span></td><td>Access</td><td><span class="pill local">Windows</span> <span class="pill no">Mac/Linux not yet</span></td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">The directory</div>
+<h2>Every feature, and how far it's tested.</h2>
+<p>No marketing gloss. <span class="pill ok">Tested</span> ran end to end on a real server or service. <span class="pill local">Local</span> passed on my computer only. <span class="pill no">Not yet</span> is built but never tried for real.</p>
+</div>
+<div class="filters reveal" role="group" aria-label="Filter features">
+<button class="chip" data-cat="all" aria-pressed="true">All</button>
+<button class="chip" data-cat="deploy" aria-pressed="false">Deploy</button>
+<button class="chip" data-cat="data" aria-pressed="false">Data</button>
+<button class="chip" data-cat="security" aria-pressed="false">Security</button>
+<button class="chip" data-cat="monitor" aria-pressed="false">Monitoring</button>
+<button class="chip" data-cat="access" aria-pressed="false">Access</button>
+</div>
+<table class="dir reveal">
+<thead><tr><th>Feature</th><th>Group</th><th>Status</th></tr></thead>
+<tbody>
+<tr data-cat="deploy"><td><b>GitHub push-to-deploy</b><span class="d">GitHub App, private repos, webhook redeploys on every push.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="deploy"><td><b>Builds without a Dockerfile</b><span class="d">Railpack detects Node, Python, Go, PHP, Ruby, Java, Rust, .NET, Elixir. Set <code>RAILPACK_START_CMD</code> when it guesses the start command wrong.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="deploy"><td><b>Docker image and Dockerfile deploys</b><span class="d">Any public image or a repo with its own Dockerfile, with variables, ports and custom domains.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="deploy"><td><b>Health-checked switch and rollback</b><span class="d">A new version must answer before traffic moves; a failed start prints the app's own output. Last 3 builds kept.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="deploy"><td><b>Automatic HTTPS</b><span class="d">Caddy with Let's Encrypt, free <code>sslip.io</code> addresses, custom domains.</span></td><td>Deploy</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="data"><td><b>One-click databases</b><span class="d">Postgres, MySQL, Redis, MongoDB. Data survives restarts and none is published on the host.</span></td><td>Data</td><td><span class="pill ok">All four</span></td></tr>
+<tr data-cat="data"><td><b>Backups</b><span class="d">Postgres and MySQL, 7 kept, download from the dashboard. Redis and MongoDB: not yet.</span></td><td>Data</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="security"><td><b>Two-factor sign-in</b><span class="d">Authenticator app, recovery codes, emailed one-time link if you lose your phone.</span></td><td>Security</td><td><span class="pill ok">App</span> <span class="pill local">Email link</span></td></tr>
+<tr data-cat="security"><td><b>Passkeys</b><span class="d">Windows Hello, Touch ID, phone or security key.</span></td><td>Security</td><td><span class="pill no">Not yet</span></td></tr>
+<tr data-cat="security"><td><b>Audit log and password change</b><span class="d">Every sign-in and change recorded; request contents never stored.</span></td><td>Security</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="monitor"><td><b>Adopt what's already running</b><span class="d">Containers started before the panel show on the canvas. Adopt one, or a whole Compose project, for logs, metrics, alerts, restart/stop/start and limits, without changing it.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="monitor"><td><b>Server view</b><span class="d">Every listening port with its container, every container, volumes, disk.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="monitor"><td><b>CPU and memory limits</b><span class="d">Applied live, with suggestions from real usage.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="monitor"><td><b>Metrics and searchable logs</b><span class="d">CPU, memory, network, disk per service; logs kept 7 days.</span></td><td>Monitoring</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="monitor"><td><b>Alerts and daily report</b><span class="d">Crashes, out-of-memory, failed deploys, full disk, by email, Slack or Discord.</span></td><td>Monitoring</td><td><span class="pill ok">Crash alerts</span> <span class="pill local">Email</span> <span class="pill no">Slack, Discord</span></td></tr>
+<tr data-cat="monitor"><td><b>AI log analysis</b><span class="d">"Explain with AI" on failed deploys using Ollama or any OpenAI-compatible API.</span></td><td>Monitoring</td><td><span class="pill local">Local</span></td></tr>
+<tr data-cat="access"><td><b>API tokens and MCP for agents</b><span class="d">Read-only or full tokens with expiry; MCP tools to read logs and deploy.</span></td><td>Access</td><td><span class="pill ok">Over HTTPS</span> <span class="pill no">Claude app</span></td></tr>
+<tr data-cat="access"><td><b>Remote access</b><span class="d">Cloudflare Tunnel: no public IP or open ports needed.</span></td><td>Access</td><td><span class="pill ok">Tested</span></td></tr>
+<tr data-cat="access"><td><b>Desktop app</b><span class="d">Manage many servers; tokens in your system keychain; log analysis on your own computer. The API calls it makes are tested; the app itself ran on Windows only.</span></td><td>Access</td><td><span class="pill local">Windows</span> <span class="pill no">Mac, Linux</span></td></tr>
+</tbody>
+</table>
+</div>
 </section>
 
-<section class="block status" id="status" data-chart="line" data-seed="11" data-tone="ink">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">Straight talk</div>
-      <h2 class="display">Still being built.</h2>
-    </div>
-    <div class="box reveal">
-      <div>
-        <h3>Working today</h3>
-        <ul>
-          <li>The real one-line install, and updating by re-running it, on an Azure VM that was already running other services, with real Let's Encrypt certificates</li>
-          <li>Deploying images, databases and GitHub repos, with live limits and link-by-drag</li>
-          <li>Sign-in security, tokens and the audit log</li>
-          <li>Releases, images and installers built automatically on every push</li>
-        </ul>
-      </div>
-      <div>
-        <h3>Not done or not proven</h3>
-        <ul>
-          <li>No independent security review. The panel controls Docker, which is root on the server</li>
-          <li>Slack and Discord messages, passkeys on real devices, Claude over MCP</li>
-          <li>Signed desktop installers, auto-update, restoring backups from the dashboard</li>
-          <li>Team accounts and several servers in one panel</li>
-        </ul>
-        <p style="margin-top:14px"><a href="https://github.com/KumarRoushan9234/OSS-Railway/blob/main/docs/ROADMAP.md"><b>Full roadmap →</b></a></p>
-      </div>
-    </div>
-  </div>
+<section class="block" id="status" style="padding-top:0">
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">Straight talk</div>
+<h2>Still being built.</h2>
+</div>
+<div class="talk reveal">
+<div>
+<h3>Working today</h3>
+<ul>
+<li>The one-line install, and updating by re-running it, on an Azure VM that was already running other services, with real Let's Encrypt certificates</li>
+<li>All four databases, image, Dockerfile and no-Dockerfile deploys, adopting containers, live limits and link-by-drag</li>
+<li>Sign-in security, tokens and the audit log</li>
+<li>Releases, images and installers built automatically on every push</li>
+</ul>
+</div>
+<div>
+<h3>Not done or not proven</h3>
+<ul>
+<li>No independent security review. The panel controls Docker, which is root on the server</li>
+<li>Slack and Discord messages, passkeys on real devices, Claude over MCP</li>
+<li>Signed desktop installers, auto-update, restoring backups from the dashboard</li>
+<li>Team accounts and several servers in one panel</li>
+</ul>
+<p style="margin-top:16px"><a href="https://github.com/KumarRoushan9234/OSS-Railway/blob/main/docs/ROADMAP.md">Full roadmap →</a></p>
+</div>
+</div>
+</div>
 </section>
 
-<section class="block" id="desktop">
-  <div class="wrap">
-    <div class="head reveal">
-      <div class="eyebrow">Desktop app</div>
-      <h2 class="display">Every server, one window.</h2>
-      <p>Add servers with an API token. See CPU, memory, services, alerts and ports, read logs, deploy and restart, and run log analysis with Ollama on your own computer.</p>
-    </div>
-    <div class="dl stagger">
-      <a class="reveal" href="https://github.com/KumarRoushan9234/OSS-Railway/releases/latest"><b>Windows</b><span>.exe installer and .msi</span></a>
-      <a class="reveal" href="https://github.com/KumarRoushan9234/OSS-Railway/releases/latest"><b>macOS</b><span>.dmg (Apple silicon)</span></a>
-      <a class="reveal" href="https://github.com/KumarRoushan9234/OSS-Railway/releases/latest"><b>Linux</b><span>.AppImage, .deb and .rpm</span></a>
-    </div>
-    <p class="muted" style="margin-top:18px;font-size:14px">Installers are unsigned for now, so Windows and macOS will warn you the first time.</p>
-  </div>
+<section class="block" id="desktop" style="padding-top:0">
+<div class="wrap">
+<div class="head reveal">
+<div class="eyebrow">Desktop app</div>
+<h2>Every server, one window.</h2>
+<p>Add a server with its address and an API token. Installers are unsigned for now, so Windows and macOS warn you the first time.</p>
+</div>
+<div class="dl">
+<a class="reveal" href="https://github.com/KumarRoushan9234/OSS-Railway/releases/latest"><b>Windows</b><span>.exe installer and .msi</span></a>
+<a class="reveal" href="https://github.com/KumarRoushan9234/OSS-Railway/releases/latest"><b>macOS</b><span>.dmg (Apple silicon)</span></a>
+<a class="reveal" href="https://github.com/KumarRoushan9234/OSS-Railway/releases/latest"><b>Linux</b><span>.AppImage, .deb and .rpm</span></a>
+</div>
+</div>
 </section>
 
-<section class="block faq" id="faq">
-  <div class="wrap" style="max-width:860px">
-    <div class="head reveal"><div class="eyebrow">Questions</div><h2 class="display">Asked a lot.</h2></div>
-    <div class="reveal">
-      <details><summary>Is it free?</summary><p>Yes. Apache-2.0, no accounts, no telemetry. You pay only for your own server.</p></details>
-      <details><summary>Is it ready for production?</summary><p>Not yet. It's an alpha: tested on my machine and a real VM, but it hasn't had months of use. Don't put anything critical on it.</p></details>
-      <details><summary>What can the panel do to my server?</summary><p>It controls Docker through the Docker socket, which is the same as root. Treat the dashboard like an SSH login: strong password, two-factor or a passkey, HTTPS. It only manages containers it created (named <code>ossr-…</code>) and lists the rest read-only.</p></details>
-      <details><summary>Will it break what I already run on the server?</summary><p>It's built not to. The installer leaves the firewall alone unless one is already on, and only adds its own containers on ports 80 and 443. I ran it beside live services on a 16 GB VM and they kept answering.</p></details>
-      <details><summary>How is it different from Coolify or Dokploy?</summary><p>Those have far more features and years of real use. This is a smaller, newer take: one Go binary, about 65 MB of RAM, Railpack builds, and a canvas-style dashboard. Pick those if you need maturity today.</p></details>
-      <details><summary>Do I need a Dockerfile?</summary><p>No. Without one, Railpack detects your language and builds the app. If the repo has a Dockerfile, that is used instead.</p></details>
-      <details><summary>My server has no public IP.</summary><p>Turn on Settings → Remote access to reach the dashboard through a Cloudflare Tunnel, with no open ports.</p></details>
-      <details><summary>Does any of my data leave the server?</summary><p>No telemetry. AI log analysis only sends logs to the endpoint you choose. Point it at Ollama and it stays on your own machines.</p></details>
-    </div>
-  </div>
+<section class="block faq" id="faq" style="padding-top:0">
+<div class="wrap" style="max-width:860px">
+<div class="head reveal"><div class="eyebrow">Questions</div><h2>Asked a lot.</h2></div>
+<div class="reveal">
+<details><summary>Is it free?</summary><p>Yes. Apache-2.0, no accounts, no telemetry. You pay only for your own server.</p></details>
+<details><summary>Is it ready for production?</summary><p>Not yet. It's an alpha: tested on my machine and a real VM, but it hasn't had months of use. Don't put anything critical on it.</p></details>
+<details><summary>What can the panel do to my server?</summary><p>It controls Docker through the Docker socket, which is the same as root. Treat the dashboard like an SSH login: strong password, two-factor, HTTPS. It only changes containers it created (named <code>ossr-…</code>) and lists the rest read-only, unless you adopt one.</p></details>
+<details><summary>Will it break what I already run on the server?</summary><p>It's built not to. The installer leaves the firewall alone unless one is already on, and only adds its own containers on ports 80 and 443. I ran it beside live services on a 16 GB VM and they kept answering.</p></details>
+<details><summary>How is it different from Coolify or Dokploy?</summary><p>Those have far more features and years of real use. This is a smaller, newer take: one Go binary, about 45 MB of RAM idle, Railpack builds, and a canvas-style dashboard. Pick those if you need maturity today.</p></details>
+<details><summary>Do I need a Dockerfile?</summary><p>No. Without one, Railpack detects your language and builds the app. If the repo has a Dockerfile, that is used instead.</p></details>
+<details><summary>My server has no public IP.</summary><p>Turn on Settings → Remote access to reach the dashboard through a Cloudflare Tunnel, with no open ports.</p></details>
+<details><summary>Does any of my data leave the server?</summary><p>No telemetry. AI log analysis only sends logs to the endpoint you choose. Point it at Ollama and it stays on your own machines.</p></details>
+</div>
+</div>
 </section>
 
-<section class="cta" data-chart="multi" data-seed="12" data-tone="lime">
-  <div class="wrap">
-    <h2 class="display">Your server. Your apps.</h2>
-    <div class="actions">
-      <a class="btn hot" href="#install">Install it →</a>
-      <a class="btn" href="https://github.com/KumarRoushan9234/OSS-Railway">Star on GitHub</a>
-      <a class="btn dark" href="docs.html">Read the docs</a>
-    </div>
-  </div>
+<section class="cta">
+<div class="wrap">
+<h2>Your server. Your apps.</h2>
+<div class="actions">
+<a class="btn hot" href="#install">Install it</a>
+<a class="btn" href="https://github.com/KumarRoushan9234/OSS-Railway">Star on GitHub</a>
+<a class="btn" href="docs.html">Read the docs</a>
+</div>
+</div>
 </section>
 </main>
 
 <footer class="site">
-  <div class="wrap">
-    <span><b>OSS Railway</b> · Apache-2.0 · work in progress</span>
-    <span><a href="docs.html">Docs</a> · <a href="https://github.com/KumarRoushan9234/OSS-Railway/releases">Releases</a> · <a href="https://github.com/KumarRoushan9234/OSS-Railway/issues">Issues</a> · <a href="https://github.com/KumarRoushan9234/OSS-Railway/security/advisories/new">Report a vulnerability</a></span>
-  </div>
+<div class="wrap">
+<span><b>OSS Railway</b> · Apache-2.0 · work in progress</span>
+<span><a href="docs.html">Docs</a> · <a href="https://github.com/KumarRoushan9234/OSS-Railway/releases">Releases</a> · <a href="https://github.com/KumarRoushan9234/OSS-Railway/issues">Issues</a> · <a href="https://github.com/KumarRoushan9234/OSS-Railway/security/advisories/new">Report a vulnerability</a></span>
+</div>
 </footer>
 
 <script src="site.js" defer></script>
