@@ -14,6 +14,7 @@ const DRY_RUN = process.env.OSSR_DRY_RUN === '1';
 const USAGE = `Usage:
   oss-railway setup <user@host> [-p port] [-i identityFile]   install on a server over SSH
   oss-railway install                                         install on this Linux server (as root)
+  oss-railway mcp --url <panel-address> --token <ossr_token>  let Claude Desktop and other MCP clients use a panel
   oss-railway help                                            show this help`;
 
 // user: letters, digits, dot, dash, underscore (not leading dash).
@@ -100,6 +101,22 @@ async function install() {
   run('sh', [file]);
 }
 
+// Token and address may come from the environment so the token stays out of the process list.
+function mcp(argv) {
+  let url = process.env.OSSR_URL;
+  let token = process.env.OSSR_TOKEN;
+  for (let i = 0; i < argv.length; i++) {
+    const v = argv[i + 1];
+    if (argv[i] === '--url' && v) url = argv[++i];
+    else if (argv[i] === '--token' && v) token = argv[++i];
+    else fail(`invalid argument: ${argv[i]}
+${USAGE}`);
+  }
+  if (!url || !token) fail(`give the panel address and a token (--url and --token, or OSSR_URL and OSSR_TOKEN)
+${USAGE}`);
+  require('./mcp-bridge').runBridge({ url, token }).catch((err) => fail(err.message));
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case 'setup':
@@ -107,6 +124,13 @@ switch (cmd) {
     break;
   case 'install':
     install().catch((err) => fail(err.message));
+    break;
+  case 'mcp':
+    try {
+      mcp(rest);
+    } catch (err) {
+      fail(err.message);
+    }
     break;
   case undefined:
   case 'help':

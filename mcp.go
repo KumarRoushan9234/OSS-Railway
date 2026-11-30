@@ -15,7 +15,7 @@ import (
 
 // MCP (Model Context Protocol) endpoint for AI agents such as Claude: POST /api/mcp with
 // "Authorization: Bearer ossr_…". Stateless Streamable HTTP: every JSON-RPC request gets
-// one JSON response. Read-only tokens can use every tool except deploy and restart.
+// one JSON response. Read-only tokens can use every tool that does not change anything.
 
 var mcpVersions = []string{"2025-06-18", "2025-03-26", "2024-11-05"}
 
@@ -35,6 +35,7 @@ type mcpTool struct {
 	Name        string         `json:"name"`
 	Description string         `json:"description"`
 	InputSchema map[string]any `json:"inputSchema"`
+	Annotations map[string]any `json:"annotations,omitempty"`
 	write       bool
 }
 
@@ -46,7 +47,7 @@ func nameArg() map[string]any {
 	}
 }
 
-var mcpTools = []mcpTool{
+var baseTools = []mcpTool{
 	{Name: "list_services", Description: "List every service (apps and databases) with status, URLs and resource limits.", InputSchema: map[string]any{"type": "object", "properties": map[string]any{}}},
 	{Name: "service_status", Description: "Status, URLs, resource usage and the last 5 deployments of one service.", InputSchema: nameArg()},
 	{Name: "service_logs", Description: "The last lines of a service's runtime logs.", InputSchema: map[string]any{
@@ -62,6 +63,15 @@ var mcpTools = []mcpTool{
 	{Name: "deploy", Description: "Build and deploy the service again (latest commit for Git services). Needs a full-access token.", InputSchema: nameArg(), write: true},
 	{Name: "restart", Description: "Restart the service's running container. Needs a full-access token.", InputSchema: nameArg(), write: true},
 }
+
+// mcpTools is every tool the endpoint offers. Clients are told which ones only read.
+var mcpTools = func() []mcpTool {
+	all := append(slices.Clone(baseTools), controlTools...)
+	for i := range all {
+		all[i].Annotations = map[string]any{"readOnlyHint": !all[i].write, "destructiveHint": false}
+	}
+	return all
+}()
 
 func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
@@ -98,8 +108,8 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 		writeRPC(w, req.ID, map[string]any{
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
-			"serverInfo":      map[string]string{"name": "oss-railway", "version": "0.1"},
-			"instructions":    "Manage apps and databases on this OSS Railway server. Use list_services first; services are addressed by name.",
+			"serverInfo":      map[string]string{"name": "oss-railway", "version": "0.2"},
+			"instructions":    "Manage apps and databases on this OSS Railway server. Use list_services first; services are addressed by name. Read tools work with any token; tools that change things need a full-access token.",
 		}, nil)
 	case "ping":
 		writeRPC(w, req.ID, map[string]any{}, nil)
@@ -116,13 +126,11 @@ func (a *App) handleMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
-		out, err := a.callTool(ctx, p.Name, p.Arguments, scope)
+		out, err := a.callTool(ctx, p.Name, p.Arguments, scope, bearer)
 		if i := slices.IndexFunc(mcpTools, func(t mcpTool) bool { return t.Name == p.Name }); i >= 0 && mcpTools[i].write && err == nil {
-			var args struct {
-				Name string `json:"name"`
-			}
+			var args toolArgs
 			json.Unmarshal(p.Arguments, &args)
-			a.audit(r, a.actor(r), "MCP "+p.Name, args.Name, http.StatusOK)
+			a.audit(r, a.actor(r), "MCP "+p.Name, auditTarget(args), http.StatusOK)
 		}
 		if err != nil {
 			writeRPC(w, req.ID, map[string]any{"content": []map[string]string{{"type": "text", "text": err.Error()}}, "isError": true}, nil)
@@ -145,7 +153,7 @@ func writeRPC(w http.ResponseWriter, id json.RawMessage, result any, e *rpcError
 	writeJSON(w, resp)
 }
 
-func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, scope string) (any, error) {
+func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, scope, bearer string) (any, error) {
 	i := slices.IndexFunc(mcpTools, func(t mcpTool) bool { return t.Name == name })
 	if i < 0 {
 		return nil, errors.New("unknown tool: " + name)
@@ -153,15 +161,12 @@ func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, sc
 	if mcpTools[i].write && scope != "full" {
 		return nil, errors.New("this token is read-only; create a full-access token to " + name)
 	}
-	var args struct {
-		Name  string `json:"name"`
-		Lines int    `json:"lines"`
-	}
+	var args toolArgs
 	if len(raw) > 0 && json.Unmarshal(raw, &args) != nil {
 		return nil, errors.New("invalid arguments")
 	}
 	var s *Service
-	if name != "list_services" && name != "server_overview" {
+	if name != "create_service" && (requiresName(mcpTools[i]) || args.Name != "") {
 		var err error
 		if s, err = a.serviceByName(strings.ToLower(strings.TrimSpace(args.Name))); err != nil {
 			return nil, errors.New("no service named " + strconv.Quote(args.Name) + "; call list_services")
@@ -228,5 +233,5 @@ func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, sc
 		}
 		return map[string]string{"status": "restarted"}, nil
 	}
-	return nil, errors.New("unknown tool: " + name)
+	return a.callControlTool(ctx, name, bearer, args, s)
 }

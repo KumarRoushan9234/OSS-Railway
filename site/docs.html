@@ -123,9 +123,24 @@ A    *.example.com     →  YOUR_SERVER_IP   (optional, for name.example.com on 
         </article>
 <article id="agents">
           <h2>AI agents (MCP)</h2>
-          <p>Create a token in Settings → <b>API tokens and AI agents</b>. Read-only tokens can list services, read logs and see the server; full tokens can also deploy and restart. Then add the server to Claude Code:</p>
+          <p>Create a token in Settings → <b>API tokens and AI agents</b>. Read-only tokens can watch everything; full tokens can also change things. Add the server to Claude Code:</p>
           <pre><code>claude mcp add --transport http oss-railway https://YOUR_PANEL/api/mcp --header "Authorization: Bearer ossr_…"</code></pre>
-          <p>Tools: <code>list_services</code>, <code>service_status</code>, <code>service_logs</code>, <code>deployment_logs</code>, <code>server_overview</code>, <code>deploy</code>, <code>restart</code>. The same token works on the REST API with <code>Authorization: Bearer</code>. Tokens can never change settings, tokens or 2FA.</p>
+          <p>For Claude Desktop, which starts a local command, use the bridge. Add this to <code>claude_desktop_config.json</code> (Settings → Developer → Edit Config), then restart Claude Desktop. It needs Node 18 or newer:</p>
+          <pre><code>{
+  "mcpServers": {
+    "oss-railway": {
+      "command": "npx",
+      "args": ["-y", "oss-railway", "mcp"],
+      "env": { "OSSR_URL": "https://YOUR_PANEL", "OSSR_TOKEN": "ossr_…" }
+    }
+  }
+}</code></pre>
+          <table>
+            <tr><th>Needs</th><th>Tools</th></tr>
+            <tr><td>Any token</td><td><code>list_services</code>, <code>service_status</code>, <code>service_logs</code>, <code>deployment_logs</code>, <code>server_overview</code>, <code>list_env</code> (names only), <code>search_logs</code>, <code>metrics</code>, <code>alerts</code>, <code>list_external</code>, <code>list_backups</code></td></tr>
+            <tr><td>Full token</td><td><code>create_service</code>, <code>set_env</code>, <code>deploy</code>, <code>restart</code>, <code>stop</code>, <code>start</code>, <code>rollback</code>, <code>set_limits</code>, <code>adopt</code>, <code>create_backup</code></td></tr>
+          </table>
+          <p>Agents cannot delete a service, read variable values, or change settings, tokens or 2FA. Every change they make is in the audit log as <code>MCP &lt;tool&gt;</code>. The same token works on the REST API with <code>Authorization: Bearer</code>.</p>
         </article>
 <article id="logs-ai">
           <h2>Logs and AI analysis</h2>

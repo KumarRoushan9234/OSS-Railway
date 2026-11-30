@@ -97,6 +97,7 @@ func (a *App) routes(dist fs.FS) http.Handler {
 
 	m.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { httpError(w, http.StatusNotFound, "not found") })
 	m.Handle("/", spa(dist))
+	a.api = m
 	return securityHeaders(a.auditChanges(m))
 }
 

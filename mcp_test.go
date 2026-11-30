@@ -1,0 +1,136 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"testing/fstest"
+)
+
+// mcpCall sends one tools/call and returns the text the agent would see and whether it was an error.
+func mcpCall(t *testing.T, url, token, tool, args string) (string, bool) {
+	t.Helper()
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"` + tool + `","arguments":` + args + `}}`
+	req, _ := http.NewRequest("POST", url+"/api/mcp", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	raw, _ := io.ReadAll(res.Body)
+	var out struct {
+		Result struct {
+			Content []struct{ Text string } `json:"content"`
+			IsError bool                    `json:"isError"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(raw, &out); err != nil || len(out.Result.Content) == 0 {
+		t.Fatalf("%s: unexpected reply %s", tool, raw)
+	}
+	return out.Result.Content[0].Text, out.Result.IsError
+}
+
+func TestMCPControlTools(t *testing.T) {
+	a := testApp(t)
+	a.db.Exec(`INSERT INTO users(id, email, pass_hash, created) VALUES(1, 'a@b.c', 'x', 0)`)
+	a.db.Exec(`INSERT INTO api_tokens(name, token_hash, scope, created) VALUES('r', ?, 'read', 0), ('f', ?, 'full', 0)`, sha256Hex("ossr_read"), sha256Hex("ossr_full"))
+	srv := httptest.NewServer(a.routes(fstest.MapFS{"index.html": {Data: []byte("ok")}}))
+	defer srv.Close()
+
+	// Every tool says whether it only reads, and nothing can delete a service.
+	var list struct {
+		Result struct {
+			Tools []mcpTool `json:"tools"`
+		} `json:"result"`
+	}
+	req, _ := http.NewRequest("POST", srv.URL+"/api/mcp", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+	req.Header.Set("Authorization", "Bearer ossr_read")
+	res, _ := http.DefaultClient.Do(req)
+	json.NewDecoder(res.Body).Decode(&list)
+	res.Body.Close()
+	names := map[string]bool{}
+	for _, tl := range list.Result.Tools {
+		names[tl.Name] = true
+		i := slices.IndexFunc(mcpTools, func(m mcpTool) bool { return m.Name == tl.Name })
+		if i < 0 || tl.Annotations["readOnlyHint"] != !mcpTools[i].write {
+			t.Errorf("%s: readOnlyHint does not match what it does", tl.Name)
+		}
+		if strings.Contains(tl.Name, "delete") || strings.Contains(tl.Name, "remove") {
+			t.Errorf("%s: agents must not be able to delete", tl.Name)
+		}
+	}
+	for _, want := range []string{"list_services", "deploy", "create_service", "set_env", "stop", "start", "rollback", "set_limits", "adopt", "create_backup", "search_logs", "metrics", "alerts", "list_external", "list_env", "list_backups"} {
+		if !names[want] {
+			t.Errorf("tool %s is missing", want)
+		}
+	}
+
+	// A read-only token cannot change anything.
+	for tool, args := range map[string]string{
+		"create_service": `{"name":"web","source":"git","repo":"https://github.com/o/r"}`,
+		"set_env":        `{"name":"web","vars":{"A":"1"}}`,
+		"set_limits":     `{"name":"web","cpu":1}`,
+		"adopt":          `{"containers":["x"]}`,
+		"stop":           `{"name":"web"}`,
+	} {
+		if text, isErr := mcpCall(t, srv.URL, "ossr_read", tool, args); !isErr || !strings.Contains(text, "read-only") {
+			t.Errorf("read token %s: %q", tool, text)
+		}
+	}
+
+	// A full token can create a service, set variables, and sees values hidden except references.
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "create_service", `{"name":"web","source":"git","repo":"https://github.com/o/r"}`); isErr {
+		t.Fatalf("create_service: %s", text)
+	}
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "create_service", `{"name":"web","source":"git","repo":"https://github.com/o/r"}`); !isErr || !strings.Contains(text, "already exists") {
+		t.Errorf("duplicate name: %q", text)
+	}
+	mcpCall(t, srv.URL, "ossr_full", "create_service", `{"name":"db","source":"git","repo":"https://github.com/o/d"}`)
+	mcpCall(t, srv.URL, "ossr_full", "set_env", `{"name":"db","vars":{"DATABASE_URL":"postgres://x"}}`)
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "set_env", `{"name":"web","vars":{"SECRET":"hunter2","DB":"${{db.DATABASE_URL}}"}}`); isErr {
+		t.Fatalf("set_env: %s", text)
+	}
+	text, _ := mcpCall(t, srv.URL, "ossr_read", "list_env", `{"name":"web"}`)
+	if strings.Contains(text, "hunter2") || !strings.Contains(text, `"SECRET": "(hidden)"`) || !strings.Contains(text, "${{db.DATABASE_URL}}") {
+		t.Errorf("list_env must hide values but show references: %s", text)
+	}
+	if _, isErr := mcpCall(t, srv.URL, "ossr_full", "set_env", `{"name":"web","unset":["SECRET"]}`); isErr {
+		t.Error("unset failed")
+	}
+	if text, _ := mcpCall(t, srv.URL, "ossr_read", "list_env", `{"name":"web"}`); strings.Contains(text, "SECRET") || !strings.Contains(text, "DB") {
+		t.Errorf("unset should remove only SECRET: %s", text)
+	}
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "set_limits", `{"name":"web","cpu":0.5,"memory_mb":256}`); isErr || !strings.Contains(text, `"memory": 256`) {
+		t.Errorf("set_limits: %s", text)
+	}
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "set_limits", `{"name":"web","cpu":100}`); !isErr || !strings.Contains(text, "CPU limit") {
+		t.Errorf("limits validated by the same rules as the dashboard: %q", text)
+	}
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "rollback", `{"name":"web"}`); !isErr || !strings.Contains(text, "no earlier build") {
+		t.Errorf("rollback with nothing to go back to: %q", text)
+	}
+	if _, isErr := mcpCall(t, srv.URL, "ossr_full", "stop", `{"name":"nope"}`); !isErr {
+		t.Error("unknown service should be an error")
+	}
+	for _, tool := range []string{"alerts", "metrics", "search_logs"} {
+		args := `{}`
+		if tool == "search_logs" {
+			args = `{"query":"error"}`
+		}
+		if text, isErr := mcpCall(t, srv.URL, "ossr_read", tool, args); isErr {
+			t.Errorf("%s: %s", tool, text)
+		}
+	}
+
+	// Changes made through MCP are in the audit log, with the tool name and target.
+	var n int
+	a.db.QueryRow(`SELECT COUNT(*) FROM audit WHERE action = 'MCP set_env' AND target = 'web'`).Scan(&n)
+	if n != 2 {
+		t.Errorf("audit rows for set_env: %d, want 2", n)
+	}
+}

@@ -21,7 +21,7 @@ Status as of 2026-11-27. "Local" means tested on Docker Desktop on Windows. "VM"
 | Alerts | Crash, crash loop, OOM, deploy failed, disk, memory; email + Slack/Discord webhook | email through a local SMTP server; webhook payload by test, not a real Slack/Discord |
 | Backups / reports | Daily Postgres/MySQL backups (keep 7), daily report email | local |
 | Sign-in security | bcrypt password, rate limits, CSRF header, TOTP 2FA, 10 recovery codes, emailed one-time link, passkeys, change password, sign out other browsers, audit log | local; passkeys by a software-authenticator test, not yet with a real device |
-| API / AI agents | API tokens (read/full, expiry), MCP endpoint `/api/mcp` with 7 tools | curl and tests; not yet from a real Claude client |
+| API / AI agents | API tokens (read/full, expiry), MCP endpoint `/api/mcp` with 21 tools (read, deploy, restart, stop/start, rollback, variables, limits, adopt, backups; no delete) and a stdio bridge `npx oss-railway mcp` for Claude Desktop | curl and tests; not yet from a real Claude client |
 | AI analysis | Any OpenAI-compatible endpoint explains failed deploys and logs (Ollama by default) | local Ollama `qwen2.5:7b` |
 | Remote access | Cloudflare quick tunnel, or your own tunnel token | quick tunnel, end to end |
 | Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard | builds and unit tests on Windows; macOS/Linux build in CI |

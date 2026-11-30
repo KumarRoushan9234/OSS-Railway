@@ -41,6 +41,7 @@ type App struct {
 	stopping map[string]time.Time // containers we stopped on purpose (not crashes)
 	mu       sync.Mutex           // guards building and stopping
 	limiter  *rateLimiter
+	api      http.Handler // the API routes alone, so MCP tools can run the same handlers in-process
 }
 
 func env(key, def string) string {

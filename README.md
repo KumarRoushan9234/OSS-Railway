@@ -44,7 +44,7 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **Logs and metrics**: live build and runtime logs, searchable for 7 days; CPU, memory, network and disk per service
 - **Alerts** by email, Slack or Discord for crashes, out-of-memory kills, failed deploys, failed backups, full disks; a daily report; daily Postgres and MySQL backups
 - **Sign-in security**: two-factor with any authenticator app, recovery codes, an emailed link if you lose your phone, passkeys, password change, audit log of every change
-- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`) so Claude and other agents can read logs, check status and deploy
+- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 21 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables and limits, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
 - **AI log analysis**: "Explain with AI" on failed deploys, using Ollama on your own machine or any OpenAI-compatible API
 - **Remote access** through a Cloudflare Tunnel: no public IP or open ports needed
 - **Desktop app** (Windows, macOS, Linux) to manage many servers from your computer
