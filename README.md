@@ -47,7 +47,7 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 21 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables and limits, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
 - **AI log analysis**: "Explain with AI" on failed deploys, using Ollama on your own machine or any OpenAI-compatible API
 - **Remote access** through a Cloudflare Tunnel: no public IP or open ports needed
-- **Desktop app** (Windows, macOS, Linux) to manage many servers from your computer
+- **Desktop app** (Windows, Linux) to manage many servers from your computer
 
 Everything stays on your server: one Go binary, one SQLite file, no telemetry.
 

@@ -117,9 +117,17 @@ docker network inspect ossr >/dev/null 2>&1 || docker network create ossr >/dev/
 docker volume inspect ossr-data >/dev/null 2>&1 || docker volume create ossr-data >/dev/null
 
 say "Pulling $IMAGE"
-if ! docker pull "$IMAGE" >/dev/null 2>&1; then
+STALE=""
+pulled=""
+for wait_s in 0 5 15; do # registry hiccups (EOF, timeouts) are common and pass within seconds
+  sleep "$wait_s"
+  if docker pull "$IMAGE" >/dev/null 2>&1; then pulled=1; break; fi
+done
+if [ -z "$pulled" ]; then
   docker image inspect "$IMAGE" >/dev/null 2>&1 || die "could not pull $IMAGE"
-  say "Using the local image $IMAGE"
+  STALE="$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.version"}}' "$IMAGE" 2>/dev/null || true)"
+  STALE="${STALE:-the version already here}"
+  warn "could not pull $IMAGE, keeping $STALE"
 fi
 
 say "Starting panel"
@@ -155,7 +163,9 @@ if [ -z "$CODE" ] && [ -z "$CLAIMED" ]; then
 fi
 
 HOST="$(printf '%s' "$IP" | tr '.' '-').sslip.io"
-if [ -n "$CLAIMED" ]; then
+if [ -n "$CLAIMED" ] && [ -n "$STALE" ]; then
+  printf '\nOSS Railway is running, but was NOT updated: the image could not be downloaded. Still on %s; run this again to retry.\n\n  Open:  https://%s\n\n' "$STALE" "$HOST"
+elif [ -n "$CLAIMED" ]; then
   printf '\nOSS Railway was updated and is running. Your account, services and data are unchanged.\n\n  Open:  https://%s\n         (or http://%s if HTTPS is not ready yet)\n\n' "$HOST" "$IP"
 else
   printf '\nOSS Railway is running.\n\n  Open:        https://%s\n               (or http://%s if HTTPS is not ready yet)\n  Setup code:  %s\n\n' "$HOST" "$IP" "$CODE"

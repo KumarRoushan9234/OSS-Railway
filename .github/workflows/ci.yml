@@ -5,7 +5,7 @@
 #   2. create the tag and GitHub Release with generated notes
 #   3. attach Linux binaries + install.sh + checksums
 #   4. publish the panel image to GitHub Packages (:latest, :X.Y.Z, :sha-<commit>)
-#   5. build the desktop app (Windows, macOS, Linux installers) onto the release
+#   5. build the desktop app (Windows and Linux installers) onto the release
 #   6. (npm.yml) publish the npm installer after this workflow, if that version isn't on npm yet
 # Pushes that only change docs or the website skip the release.
 name: ci
@@ -140,7 +140,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-22.04]
+        os: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write

@@ -24,7 +24,7 @@ Status as of 2026-11-27. "Local" means tested on Docker Desktop on Windows. "VM"
 | API / AI agents | API tokens (read/full, expiry), MCP endpoint `/api/mcp` with 21 tools (read, deploy, restart, stop/start, rollback, variables, limits, adopt, backups; no delete) and a stdio bridge `npx oss-railway mcp` for Claude Desktop | curl and tests; not yet from a real Claude client |
 | AI analysis | Any OpenAI-compatible endpoint explains failed deploys and logs (Ollama by default) | local Ollama `qwen2.5:7b` |
 | Remote access | Cloudflare quick tunnel, or your own tunnel token | quick tunnel, end to end |
-| Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard | builds and unit tests on Windows; macOS/Linux build in CI |
+| Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard | builds and unit tests on Windows; Linux builds in CI. No macOS build |
 | Dashboard | Canvas with drag and link, side panels, Ctrl+K, themes, 375–1920 px | local |
 | CI / releases | Checks on every push; every push to main releases binaries, image, desktop installers, npm | not run yet (first push pending) |
 | Website | `site/` on GitHub Pages: features and docs | local preview |
@@ -35,7 +35,7 @@ Status as of 2026-11-27. "Local" means tested on Docker Desktop on Windows. "VM"
 2. **Real notifications**: send to a real Slack and Discord webhook; a real SMTP provider (Resend, SES).
 3. **Passkeys on real devices**: Windows Hello, iPhone, a security key (needs HTTPS and a hostname).
 4. **MCP from Claude**: connect Claude Code / Claude Desktop with a token and run the tools.
-5. **Desktop app polish**: signed installers (Windows code signing, macOS notarization), auto-update, tray icon with alerts.
+5. **Desktop app polish**: signed installers (Windows code signing), auto-update, tray icon with alerts.
 6. **More**: restore a backup from the UI, Redis/Mongo backups and S3 upload, `docker-compose.yml` import, replicas, cron jobs, per-service alert rules, team accounts, multiple servers in one panel.
 
 ## Known limits
