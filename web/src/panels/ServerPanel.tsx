@@ -112,9 +112,81 @@ function Meter({ label, used, total, format }: { label: string; used: number; to
   )
 }
 
+interface SystemInfo {
+  hostname: string
+  os: string
+  kernel: string
+  arch: string
+  cpu_model: string
+  cpus: number
+  memory: number
+  swap: number
+  swap_used: number
+  disk: number
+  disk_used: number
+  uptime: number
+  load: [number, number, number]
+  docker: string
+  storage_driver: string
+  containers: number
+  images: number
+  panel: string
+  caddy: string
+  railpack: string
+  public_ip: string
+  panel_domain: string
+  base_domain: string
+}
+
+function since(seconds: number): string {
+  const d = Math.floor(seconds / 86400)
+  const h = Math.floor((seconds % 86400) / 3600)
+  const m = Math.floor((seconds % 3600) / 60)
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
+}
+
+// What the machine is and what runs on it. Empty values are left out rather than shown as blanks.
+function SystemView({ s }: { s: SystemInfo }) {
+  const facts: [string, string][] = [
+    ['Host', s.hostname],
+    ['OS', s.os],
+    ['Kernel', s.kernel && `${s.kernel} · ${s.arch}`],
+    ['CPU', s.cpus ? `${s.cpus} cores${s.cpu_model ? ' · ' + s.cpu_model : ''}` : ''],
+    ['Memory', s.memory ? bytes(s.memory) : ''],
+    ['Swap', s.swap ? `${bytes(s.swap_used)} / ${bytes(s.swap)}` : 'none'],
+    ['Disk', s.disk ? `${bytes(s.disk_used)} / ${bytes(s.disk)}` : ''],
+    ['Uptime', s.uptime ? since(s.uptime) : ''],
+    ['Load', s.uptime ? s.load.map((n) => n.toFixed(2)).join('  ') : ''],
+    ['Panel', s.panel && 'v' + s.panel.replace(/^v/, '')],
+    ['Docker', s.docker && `${s.docker} · ${s.storage_driver}`],
+    ['Containers', s.docker ? `${s.containers} · ${s.images} images` : ''],
+    ['Caddy', s.caddy],
+    ['Railpack', s.railpack],
+    ['Public IP', s.public_ip],
+    ['Panel domain', s.panel_domain],
+    ['App domain', s.base_domain],
+  ]
+  return (
+    <section className="card panel stack">
+      <h2>System</h2>
+      <dl className="facts">
+        {facts
+          .filter(([, v]) => v)
+          .map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+      </dl>
+    </section>
+  )
+}
+
 // Everything on the machine: listening ports, every container (deployed here or not), volumes.
 export function ServerPanel({ onAdopt }: { onAdopt: (c: External) => void }) {
   const [info] = usePoll(() => api<ServerInfo>('/server'), 10000)
+  const [system] = usePoll(() => api<SystemInfo>('/system'), 60000)
 
   return (
     <aside className="card drawer" aria-label="Server">
@@ -141,6 +213,8 @@ export function ServerPanel({ onAdopt }: { onAdopt: (c: External) => void }) {
               <Meter label="Memory" used={info.host.mem} total={info.host.mem_total} format={bytes} />
               <Meter label="Disk" used={info.host.disk} total={info.host.disk_total} format={bytes} />
             </section>
+
+            {system && <SystemView s={system} />}
 
             {info.allocation && <AllocationView a={info.allocation} />}
 

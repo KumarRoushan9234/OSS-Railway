@@ -77,7 +77,7 @@ func TestMCPControlTools(t *testing.T) {
 			t.Errorf("%s: agents must not be able to delete", tl.Name)
 		}
 	}
-	for _, want := range []string{"list_services", "deploy", "create_service", "set_env", "stop", "start", "rollback", "set_limits", "adopt", "create_backup", "search_logs", "metrics", "alerts", "list_external", "list_env", "list_backups"} {
+	for _, want := range []string{"list_services", "deploy", "create_service", "set_env", "stop", "start", "rollback", "set_limits", "adopt", "create_backup", "search_logs", "metrics", "alerts", "list_external", "list_env", "list_backups", "system_info"} {
 		if !names[want] {
 			t.Errorf("tool %s is missing", want)
 		}

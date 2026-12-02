@@ -39,12 +39,12 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **Safe deploys**: health-checked switchover, one-click rollback
 - **Canvas dashboard**: services as cards you drag around, side panels, `Ctrl+K` search, themes
 - **Adopt what's already running**: containers that were on the server before (plain `docker run` or a whole Compose project) show on the canvas; one click adopts them for logs, metrics, crash alerts, restart/stop/start and CPU/memory limits, without rebuilding or changing them
-- **Server view**: every listening port with its process and container, every container on the machine (even ones you started by hand), volumes and disk use
+- **Server view**: the system (OS, kernel, CPU model, memory, swap, disk, uptime, load, Docker, Caddy, Railpack and panel versions), every listening port with its process and container, every container on the machine (even ones you started by hand), volumes and disk use
 - **CPU and memory limits** per service, applied live, with suggestions from real usage and a warning when limits add up to more than the server has
 - **Logs and metrics**: live build and runtime logs, searchable for 7 days; CPU, memory, network and disk per service
 - **Alerts** by email, Slack or Discord for crashes, out-of-memory kills, failed deploys, failed backups, full disks; a daily report; daily Postgres and MySQL backups
 - **Sign-in security**: two-factor with any authenticator app, recovery codes, an emailed link if you lose your phone, passkeys, password change, audit log of every change
-- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 21 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables and limits, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
+- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 22 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables and limits, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
 - **AI log analysis**: "Explain with AI" on failed deploys, using Ollama on your own machine or any OpenAI-compatible API
 - **Remote access** through a Cloudflare Tunnel: no public IP or open ports needed
 - **Desktop app** (Windows, Linux) to manage many servers from your computer

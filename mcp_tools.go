@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // More MCP tools for agents. Each one runs the same API handler the dashboard uses, inside this
@@ -56,6 +57,7 @@ var controlTools = []mcpTool{
 	{Name: "alerts", Description: "Recent alerts: crashes, out-of-memory, failed deploys, full disk.", InputSchema: toolSchema(nil, map[string]any{})},
 	{Name: "list_external", Description: "Containers on this machine that OSS Railway did not create, and whether each is adopted.", InputSchema: toolSchema(nil, map[string]any{})},
 	{Name: "list_backups", Description: "Backups of a database service.", InputSchema: nameArg()},
+	{Name: "system_info", Description: "The server's configuration: OS, kernel, CPU model and cores, memory, swap, disk, uptime, load, and the Docker, Caddy, Railpack and panel versions.", InputSchema: toolSchema(nil, map[string]any{})},
 
 	{Name: "create_service", Description: "Create a service. source is one of: git (public repo URL in repo), github (owner/name in repo), image (image), postgres, mysql, redis, mongo. Databases and images start at once; for repos set variables, then call deploy.", InputSchema: toolSchema([]string{"name", "source"}, map[string]any{
 		"name": prop("string", "2-32 lowercase letters, digits or dashes"), "source": prop("string", "git, github, image, postgres, mysql, redis or mongo"),
@@ -166,6 +168,17 @@ func (a *App) callControlTool(ctx context.Context, name, bearer string, args too
 		return a.apiCall(ctx, bearer, "GET", "/api/external", nil)
 	case "list_backups":
 		return a.apiCall(ctx, bearer, "GET", servicePath(s, "/backups"), nil)
+	case "system_info":
+		si := a.systemInfo(ctx)
+		return map[string]any{
+			"hostname": si.Hostname, "os": si.OS, "kernel": si.Kernel, "arch": si.Arch,
+			"cpu":    strings.TrimSpace(strconv.Itoa(si.CPUs) + " cores " + si.CPUModel),
+			"memory": human(si.Memory), "swap": human(si.SwapUsed) + " of " + human(si.Swap),
+			"disk": human(si.DiskUsed) + " of " + human(si.Disk), "uptime": (time.Duration(si.Uptime) * time.Second).String(),
+			"load": si.Load, "docker": si.Docker, "storage_driver": si.StorageDriver, "containers": si.Containers, "images": si.Images,
+			"panel": si.Panel, "caddy": si.Caddy, "railpack": si.Railpack,
+			"public_ip": si.PublicIP, "panel_domain": si.PanelDomain, "base_domain": si.BaseDomain,
+		}, nil
 
 	case "create_service":
 		return a.apiCall(ctx, bearer, "POST", "/api/services", serviceInput{Name: args.Name, Source: args.Source, Repo: args.Repo, Branch: args.Branch, Image: args.Image, Port: args.Port})

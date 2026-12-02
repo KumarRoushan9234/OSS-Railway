@@ -85,6 +85,7 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("DELETE /api/tokens/{id}", a.authSession(a.handleDeleteToken))
 	m.HandleFunc("/api/mcp", a.handleMCP) // authenticated by API token
 	m.HandleFunc("GET /api/server", a.auth(a.handleServer))
+	m.HandleFunc("GET /api/system", a.auth(a.handleSystem))
 	m.HandleFunc("GET /api/services/{id}/resources", a.auth(a.handleResources))
 
 	m.HandleFunc("GET /api/github", a.auth(a.handleGitHubStatus))

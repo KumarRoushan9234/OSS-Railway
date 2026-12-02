@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"os"
 	"regexp"
@@ -26,6 +27,7 @@ type tunnelStatus struct {
 	Running bool   `json:"running"`
 	Mode    string `json:"mode"`
 	URL     string `json:"url"`
+	Ready   bool   `json:"ready"` // the address resolves; a new quick tunnel takes a minute or two
 }
 
 func (a *App) tunnelStatus(ctx context.Context) tunnelStatus {
@@ -43,7 +45,16 @@ func (a *App) tunnelStatus(ctx context.Context) tunnelStatus {
 			st.URL = "https://" + h
 		}
 	}
+	st.Ready = st.URL != "" && resolves(ctx, st.URL)
 	return st
+}
+
+// resolves reports whether an address's hostname is in DNS yet, which is when people can open it.
+func resolves(ctx context.Context, address string) bool {
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	_, err := net.DefaultResolver.LookupHost(ctx, strings.TrimPrefix(address, "https://"))
+	return err == nil
 }
 
 // isTunnelHost reports whether a request arrived through the tunnel, which always uses HTTPS.

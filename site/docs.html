@@ -98,7 +98,7 @@ A    *.example.com     →  YOUR_SERVER_IP   (optional, for name.example.com on 
         </article>
 <article id="server-view">
           <h2>Server view and limits</h2>
-          <p>Open <b>Server</b> in the top bar to see every listening port (with its process and container), every container on the machine (deployed here, or <i>external</i>), volumes and disk use.</p>
+          <p>Open <b>Server</b> in the top bar to see the system (OS, kernel, CPU, memory, swap, disk, uptime, load and the versions of Docker, Caddy, Railpack and the panel), every listening port (with its process and container), every container on the machine (deployed here, or <i>external</i>), volumes and disk use.</p>
           <p>In a service's <b>Settings → Resources</b>, set a CPU limit (cores) and a memory limit (MB). Changes apply to the running container straight away. After a few minutes of data you get a suggestion: 1.5× the measured peak, with a warning when a service keeps hitting its limit. Docker can't cap disk per container, so disk use is shown and alerted on instead.</p>
         </article>
 <article id="adopt">
@@ -137,7 +137,7 @@ A    *.example.com     →  YOUR_SERVER_IP   (optional, for name.example.com on 
 }</code></pre>
           <table>
             <tr><th>Needs</th><th>Tools</th></tr>
-            <tr><td>Any token</td><td><code>list_services</code>, <code>service_status</code>, <code>service_logs</code>, <code>deployment_logs</code>, <code>server_overview</code>, <code>list_env</code> (names only), <code>search_logs</code>, <code>metrics</code>, <code>alerts</code>, <code>list_external</code>, <code>list_backups</code></td></tr>
+            <tr><td>Any token</td><td><code>list_services</code>, <code>service_status</code>, <code>service_logs</code>, <code>deployment_logs</code>, <code>server_overview</code>, <code>system_info</code>, <code>list_env</code> (names only), <code>search_logs</code>, <code>metrics</code>, <code>alerts</code>, <code>list_external</code>, <code>list_backups</code></td></tr>
             <tr><td>Full token</td><td><code>create_service</code>, <code>set_env</code>, <code>deploy</code>, <code>restart</code>, <code>stop</code>, <code>start</code>, <code>rollback</code>, <code>set_limits</code>, <code>adopt</code>, <code>create_backup</code></td></tr>
           </table>
           <p>Agents cannot delete a service, read variable values, or change settings, tokens or 2FA. Every change they make is in the audit log as <code>MCP &lt;tool&gt;</code>. The same token works on the REST API with <code>Authorization: Bearer</code>; there too, a read-only token never sees variable values and cannot download backups.</p>

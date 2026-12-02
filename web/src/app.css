@@ -104,7 +104,10 @@ label.check input { width: auto; height: auto; }
 .list { padding: var(--s1); }
 .item { padding: var(--s3); }
 .item + .item { border-top: 1px solid var(--border); }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.facts { display: grid; margin: 0; font-size: 13px; }
+.facts div { display: flex; justify-content: space-between; gap: var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--border); min-width: 0; }
+.facts dt { color: var(--muted); flex: none; }
+.facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
 .dot.running, .dot.live, .dot.ok { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }

@@ -90,6 +90,7 @@ interface Tunnel {
   running: boolean
   mode: string
   url: string
+  ready: boolean
 }
 
 // Remote access through a Cloudflare Tunnel: no public IP or open ports needed.
@@ -105,6 +106,13 @@ export function RemoteAccess() {
     api<Tunnel>('/tunnel').then(setT, (e) => setError(e.message))
   }, [])
   useEffect(load, [load])
+  // A new address takes a minute or two to work; check until it does.
+  const waiting = !!t?.running && !t.ready
+  useEffect(() => {
+    if (!waiting) return
+    const id = setInterval(load, 5000)
+    return () => clearInterval(id)
+  }, [waiting, load])
 
   async function start(body: object) {
     setBusy(true)
@@ -134,12 +142,14 @@ export function RemoteAccess() {
       {error && <p className="error">{error}</p>}
       {t.running ? (
         <>
-          {t.url ? (
+          {t.url && t.ready ? (
             <a href={t.url} target="_blank" rel="noreferrer" style={{ color: 'var(--accent)', wordBreak: 'break-all' }}>
               {t.url}
             </a>
           ) : (
-            <span className="muted">Connecting…</span>
+            <span className="muted" style={{ wordBreak: 'break-all' }}>
+              {t.url ? `Starting ${t.url}…` : 'Connecting…'}
+            </span>
           )}
           <div>
             <button className="danger" onClick={() => api('/tunnel', { method: 'DELETE' }).then(load, (e) => setError(e.message))}>
