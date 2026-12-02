@@ -212,6 +212,16 @@ func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// readOnlyToken reports whether the request is authenticated by a read-only API token.
+func (a *App) readOnlyToken(r *http.Request) bool {
+	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !ok {
+		return false
+	}
+	_, scope := a.tokenUser(bearer)
+	return scope != "full"
+}
+
 // authSession is for account and security settings: a browser session only, never a token.
 func (a *App) authSession(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

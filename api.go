@@ -308,6 +308,11 @@ func (a *App) handleCreateService(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusConflict, "a service with that name already exists")
 		return
 	}
+	// Without the GitHub App the service could never be built; say so now instead of at the first deploy.
+	if in.Source == "github" && a.setting("gh_app_id") == "" {
+		httpError(w, http.StatusBadRequest, "GitHub is not connected: choose New → Connect GitHub first, or use source git with a public repository URL")
+		return
+	}
 	if in.Source == "github" && in.Branch == "" {
 		in.Branch = "main"
 		if repos, err := a.listRepos(r.Context()); err == nil {
@@ -513,6 +518,10 @@ func (a *App) handleGetEnv(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		serverError(w, a, err)
 		return
+	}
+	// A read-only token watches; it never sees secrets. Full tokens and the dashboard see values.
+	if a.readOnlyToken(r) {
+		vars = maskSecrets(vars)
 	}
 	writeJSON(w, vars)
 }
@@ -886,6 +895,10 @@ func (a *App) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
+	if a.readOnlyToken(r) { // a dump holds every row and password hash: not for a watch-only token
+		httpError(w, http.StatusForbidden, "downloading a backup needs a full-access token")
+		return
+	}
 	id, ok := pathID(r)
 	if !ok {
 		httpError(w, http.StatusNotFound, "not found")

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -33,6 +34,18 @@ func mcpCall(t *testing.T, url, token, tool, args string) (string, bool) {
 		t.Fatalf("%s: unexpected reply %s", tool, raw)
 	}
 	return out.Result.Content[0].Text, out.Result.IsError
+}
+
+func TestMaskSecretsShowsOnlyPureReferences(t *testing.T) {
+	got := maskSecrets(map[string]string{
+		"REF": "${{db.DATABASE_URL}}", "SECRET": "hunter2", "MIXED": "postgres://u:hunter2@${{db.HOST}}/app", "EMPTY": "",
+	})
+	want := map[string]string{"REF": "${{db.DATABASE_URL}}", "SECRET": "(hidden)", "MIXED": "(hidden)", "EMPTY": "(hidden)"}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s: got %q, want %q", k, got[k], v)
+		}
+	}
 }
 
 func TestMCPControlTools(t *testing.T) {
@@ -90,6 +103,9 @@ func TestMCPControlTools(t *testing.T) {
 	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "create_service", `{"name":"web","source":"git","repo":"https://github.com/o/r"}`); !isErr || !strings.Contains(text, "already exists") {
 		t.Errorf("duplicate name: %q", text)
 	}
+	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "create_service", `{"name":"gh","source":"github","repo":"o/r"}`); !isErr || !strings.Contains(text, "GitHub is not connected") {
+		t.Errorf("a GitHub service without the GitHub App must be refused: %q", text)
+	}
 	mcpCall(t, srv.URL, "ossr_full", "create_service", `{"name":"db","source":"git","repo":"https://github.com/o/d"}`)
 	mcpCall(t, srv.URL, "ossr_full", "set_env", `{"name":"db","vars":{"DATABASE_URL":"postgres://x"}}`)
 	if text, isErr := mcpCall(t, srv.URL, "ossr_full", "set_env", `{"name":"web","vars":{"SECRET":"hunter2","DB":"${{db.DATABASE_URL}}"}}`); isErr {
@@ -98,6 +114,33 @@ func TestMCPControlTools(t *testing.T) {
 	text, _ := mcpCall(t, srv.URL, "ossr_read", "list_env", `{"name":"web"}`)
 	if strings.Contains(text, "hunter2") || !strings.Contains(text, `"SECRET": "(hidden)"`) || !strings.Contains(text, "${{db.DATABASE_URL}}") {
 		t.Errorf("list_env must hide values but show references: %s", text)
+	}
+	// The same read-only token on the REST API sees the same masked values; a full token sees them.
+	var webID int64
+	a.db.QueryRow(`SELECT id FROM services WHERE name = 'web'`).Scan(&webID)
+	for token, wantSecret := range map[string]bool{"ossr_read": false, "ossr_full": true} {
+		req, _ := http.NewRequest("GET", srv.URL+"/api/services/"+strconv.FormatInt(webID, 10)+"/env", nil)
+		req.Header.Set("Authorization", "Bearer "+token)
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if strings.Contains(string(body), "hunter2") != wantSecret || !strings.Contains(string(body), "${{db.DATABASE_URL}}") {
+			t.Errorf("REST env with %s: %s", token, body)
+		}
+	}
+	a.db.Exec(`INSERT INTO backups(id, service_id, file, status, created) VALUES(1, ?, 'x.dump', 'ok', 0)`, webID)
+	req, _ = http.NewRequest("GET", srv.URL+"/api/backups/1/download", nil)
+	req.Header.Set("Authorization", "Bearer ossr_read")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 403 {
+		t.Errorf("a read-only token must not download a database dump: %d", res.StatusCode)
 	}
 	if _, isErr := mcpCall(t, srv.URL, "ossr_full", "set_env", `{"name":"web","unset":["SECRET"]}`); isErr {
 		t.Error("unset failed")

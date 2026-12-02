@@ -127,14 +127,7 @@ func (a *App) callControlTool(ctx context.Context, name, bearer string, args too
 		if err != nil {
 			return nil, err
 		}
-		out := map[string]string{}
-		for k, v := range vars {
-			out[k] = "(hidden)"
-			if refRe.MatchString(v) {
-				out[k] = v
-			}
-		}
-		return out, nil
+		return maskSecrets(vars), nil
 	case "search_logs":
 		q := url.Values{"q": {args.Query}}
 		if s != nil {
@@ -222,6 +215,19 @@ func (a *App) callControlTool(ctx context.Context, name, bearer string, args too
 		return a.apiCall(ctx, bearer, "POST", servicePath(s, "/backups"), nil)
 	}
 	return nil, errors.New("unknown tool: " + name)
+}
+
+// maskSecrets hides every value except one that is exactly a ${{service.KEY}} reference, which holds
+// no secret itself. A value that mixes a reference with other text may hide a password, so it is hidden.
+func maskSecrets(vars map[string]string) map[string]string {
+	out := make(map[string]string, len(vars))
+	for k, v := range vars {
+		out[k] = "(hidden)"
+		if v != "" && refRe.FindString(v) == v {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 // thin keeps at most n evenly spaced points so a chart does not flood the agent's context.

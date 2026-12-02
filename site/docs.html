@@ -140,7 +140,7 @@ A    *.example.com     →  YOUR_SERVER_IP   (optional, for name.example.com on 
             <tr><td>Any token</td><td><code>list_services</code>, <code>service_status</code>, <code>service_logs</code>, <code>deployment_logs</code>, <code>server_overview</code>, <code>list_env</code> (names only), <code>search_logs</code>, <code>metrics</code>, <code>alerts</code>, <code>list_external</code>, <code>list_backups</code></td></tr>
             <tr><td>Full token</td><td><code>create_service</code>, <code>set_env</code>, <code>deploy</code>, <code>restart</code>, <code>stop</code>, <code>start</code>, <code>rollback</code>, <code>set_limits</code>, <code>adopt</code>, <code>create_backup</code></td></tr>
           </table>
-          <p>Agents cannot delete a service, read variable values, or change settings, tokens or 2FA. Every change they make is in the audit log as <code>MCP &lt;tool&gt;</code>. The same token works on the REST API with <code>Authorization: Bearer</code>.</p>
+          <p>Agents cannot delete a service, read variable values, or change settings, tokens or 2FA. Every change they make is in the audit log as <code>MCP &lt;tool&gt;</code>. The same token works on the REST API with <code>Authorization: Bearer</code>; there too, a read-only token never sees variable values and cannot download backups.</p>
         </article>
 <article id="logs-ai">
           <h2>Logs and AI analysis</h2>
