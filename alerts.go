@@ -183,6 +183,10 @@ func (a *App) handleEvent(line []byte) {
 	}
 	attrs := ev.Actor.Attributes
 	name := attrs["name"]
+	// A cron run is a container that is meant to exit; its result is on the job, not an alert.
+	if attrs["ossr.cron"] != "" {
+		return
+	}
 	// A container that is still being health-checked is not serving traffic yet;
 	// its failure is reported once, as "deploy failed".
 	if dep := attrs["ossr.deployment"]; dep != "" {

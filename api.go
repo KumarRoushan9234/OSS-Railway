@@ -417,6 +417,11 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 			httpError(w, http.StatusBadRequest, "memory limit must be 0 or 16 MB to 1 TB")
 			return
 		}
+		// Docker takes any limit, then kills a service that already uses more, over and over.
+		if used := a.memoryNow(s.ID); *in.Memory != 0 && used > int64(*in.Memory)<<20 {
+			httpError(w, http.StatusBadRequest, fmt.Sprintf("%s uses %d MB right now; a lower memory limit would get it killed", s.Name, (used>>20)+1))
+			return
+		}
 		s.Memory = *in.Memory
 	}
 	if in.X != nil && in.Y != nil {
@@ -524,6 +529,13 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, a.view(r.Context(), s))
+}
+
+// memoryNow is a service's memory use in its latest sample from the last few minutes, or 0.
+func (a *App) memoryNow(id int64) int64 {
+	var mem int64
+	a.db.QueryRow(`SELECT mem FROM metrics WHERE target = CAST(? AS TEXT) AND ts >= ? ORDER BY ts DESC LIMIT 1`, id, time.Now().Add(-3*time.Minute).Unix()).Scan(&mem)
+	return mem
 }
 
 // limitArgs are the `docker run` flags for a service's CPU and memory limits. Swap is capped at

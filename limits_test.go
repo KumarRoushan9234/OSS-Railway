@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 // Apps, databases and cron jobs all start with the same limits, and swap never adds to memory.
@@ -59,5 +62,45 @@ func TestDeleteServiceDropsItsBackups(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(a.cfg.DataDir, "backups", "other-1.dump")); err != nil {
 		t.Errorf("another service's backup was removed: %v", err)
+	}
+}
+
+// A memory limit under what the service uses right now is refused: Docker would accept it and
+// then kill the service again and again.
+func TestMemoryLimitBelowUse(t *testing.T) {
+	ts := newTestServer(t)
+	a := ts.a
+	res, _ := a.db.Exec(`INSERT INTO services(name, source, created) VALUES('db', 'postgres', 0)`)
+	id, _ := res.LastInsertId()
+	a.saveSample(time.Now().Unix(), strconv.FormatInt(id, 10), sample{mem: 300 << 20})
+	path := "/api/services/" + strconv.FormatInt(id, 10)
+	if code, body := ts.call("ossr_full", "PATCH", path, `{"memory":256}`); code != 400 || !strings.Contains(body, "uses 301 MB") {
+		t.Errorf("limit below use: %d %s", code, body)
+	}
+	if code, body := ts.call("ossr_full", "PATCH", path, `{"memory":512}`); code != 200 {
+		t.Errorf("limit above use: %d %s", code, body)
+	}
+	if code, body := ts.call("ossr_full", "PATCH", path, `{"memory":0}`); code != 200 {
+		t.Errorf("no limit: %d %s", code, body)
+	}
+}
+
+// A cron run exiting is the job finishing, not the service crashing.
+func TestCronExitIsNotACrash(t *testing.T) {
+	a := testApp(t)
+	res, _ := a.db.Exec(`INSERT INTO services(name, source, created) VALUES('web', 'image', 0)`)
+	id, _ := res.LastInsertId()
+	sid := strconv.FormatInt(id, 10)
+	a.handleEvent([]byte(`{"Action":"die","Actor":{"Attributes":{"name":"ossr-web-cron-1-1","exitCode":"0","ossr.service":"` + sid + `","ossr.cron":"1"}}}`))
+	a.handleEvent([]byte(`{"Action":"oom","Actor":{"Attributes":{"name":"ossr-web-cron-1-2","ossr.service":"` + sid + `","ossr.cron":"1"}}}`))
+	var n int
+	a.db.QueryRow(`SELECT COUNT(*) FROM alerts`).Scan(&n)
+	if n != 0 {
+		t.Fatalf("%d alerts from cron runs", n)
+	}
+	a.handleEvent([]byte(`{"Action":"oom","Actor":{"Attributes":{"name":"ossr-web-1","ossr.service":"` + sid + `"}}}`))
+	a.db.QueryRow(`SELECT COUNT(*) FROM alerts`).Scan(&n)
+	if n != 1 {
+		t.Fatalf("the service's own out-of-memory: %d alerts", n)
 	}
 }
