@@ -155,15 +155,20 @@ func (a *App) handleLogout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleMe says who is signed in. With an API token (the desktop app) it also gives the token's
+// scope, so the dashboard hides what a token can't do: security settings, the team, a read token's writes.
 func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
-	uid := a.userFromRequest(r)
+	uid, scope := a.userFromRequest(r), ""
+	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		uid, scope = a.tokenUser(bearer)
+	}
 	if uid == 0 {
 		writeJSON(w, map[string]any{"user": nil, "needs_setup": !a.hasUsers()})
 		return
 	}
 	var email, role string
 	a.db.QueryRow(`SELECT email, role FROM users WHERE id = ?`, uid).Scan(&email, &role)
-	writeJSON(w, map[string]any{"user": map[string]string{"email": email, "role": role}, "needs_setup": false})
+	writeJSON(w, map[string]any{"user": map[string]string{"email": email, "role": role, "token": scope}, "needs_setup": false})
 }
 
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID int64) {

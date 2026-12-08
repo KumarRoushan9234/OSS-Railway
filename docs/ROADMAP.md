@@ -30,7 +30,7 @@ Status as of 2026-12-07. "Local" means tested on Docker Desktop on Windows. "VM"
 | API / AI agents | API tokens (read/full, expiry), MCP endpoint `/api/mcp` with 35 tools (read, system info, deploy, restart, stop/start, rollback, variables, limits, adopt, backups and restore, volumes, cron, templates, uptime, alert rules, Compose import, previews, panel version; no delete) and a stdio bridge `npx oss-railway mcp` for Claude Desktop | curl and tests; not yet from a real Claude client |
 | AI analysis | Any OpenAI-compatible endpoint explains failed deploys and logs (Ollama by default) | local Ollama `qwen2.5:7b` |
 | Remote access | Cloudflare quick tunnel, or your own tunnel token | quick tunnel, end to end |
-| Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard, system info, System/Light/Dark theme | builds and unit tests on Windows; Linux builds in CI. No macOS build |
+| Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard, system info, System/Light/Dark theme; the full dashboard signed in with the server's token through a private local proxy (sign-in security, team and remote access stay in the browser); tray icon with notifications for new alerts, one running copy, self-update from GitHub releases (signed) | Windows: proxy tests (cookie gate, Host check, token never in the page, streamed logs), a live run against a local panel (Compose import, settings, panel backup through the token), and the real app driven by UI Automation (Open dashboard → signed-in dashboard with services); close-to-tray and single instance. Linux builds in CI. Alert notifications and a real update not yet seen. No macOS build |
 | Dashboard | Canvas with drag and link, side panels, Ctrl+K, System/Light/Dark themes, accent colours, Instrument Sans + JetBrains Mono (bundled Google Fonts), 375–1920 px | local |
 | CI / releases | Checks on every push; every push to main releases binaries, image, desktop installers, npm | not run yet (first push pending) |
 | Website | `site/` on GitHub Pages: features and docs | local preview |
@@ -41,7 +41,7 @@ Status as of 2026-12-07. "Local" means tested on Docker Desktop on Windows. "VM"
 2. **Real notifications**: send to a real Telegram bot, Slack and Discord webhook; a real SMTP provider (Resend, SES).
 3. **Passkeys on real devices**: Windows Hello, iPhone, a security key (needs HTTPS and a hostname).
 4. **MCP from Claude**: connect Claude Code / Claude Desktop with a token and run the tools.
-5. **Desktop app polish**: signed installers (Windows code signing), auto-update, tray icon with alerts.
+5. **Desktop app**: Windows code signing (needs a certificate); turn on self-update by adding the updater key (see README).
 6. **More**: replicas, multiple servers in one panel, Compose services that need a build.
 7. **Restore the panel from its backup in the dashboard**: today it is manual (see README).
 

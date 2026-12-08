@@ -23,7 +23,10 @@ export function App() {
   const joinToken = location.hash.match(/^#\/join\/([\w-]+)$/)?.[1]
   if (!me.user && joinToken) return <Join token={joinToken} onDone={() => (go('/'), load())} />
   if (!me.user) return <Auth setup={me.needs_setup} onDone={load} />
-  return <Shell role={me.user.role} onSignOut={() => api('/logout', { method: 'POST' }).then(load)} />
+  // In the desktop app the dashboard runs on an API token: a read token only looks, and sign-in
+  // security stays in the browser.
+  const role = me.user.token === 'read' ? 'viewer' : me.user.role
+  return <Shell role={role} browser={!me.user.token} onSignOut={() => api('/logout', { method: 'POST' }).then(load)} />
 }
 
 // Joining with an invite link: the role comes from the link, the account from this form.
@@ -221,7 +224,7 @@ function SecondFactor({ emailRecovery, onDone, onRestart }: { emailRecovery: boo
   )
 }
 
-function Shell({ role, onSignOut }: { role: Role; onSignOut: () => void }) {
+function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onSignOut: () => void }) {
   const { parts, query } = useRoute()
   const [services, reloadServices] = usePoll(() => api<Service[]>('/services'), 5000)
   const [externals, reloadExternals] = usePoll(() => api<External[]>('/external'), 20000)
@@ -297,9 +300,9 @@ function Shell({ role, onSignOut }: { role: Role; onSignOut: () => void }) {
     { id: 'new', label: 'New service', icon: 'plus', hint: 'N', group: 'Actions', run: () => (close(), go('/new')) },
     { id: 'settings', label: 'Settings', icon: 'settings', group: 'Actions', run: () => (close(), go('/settings')) },
     { id: 'server', label: 'Server: ports and containers', icon: 'server', group: 'Actions', run: () => (close(), go('/server')) },
-    { id: 'security', label: 'Two-factor sign-in and API tokens', icon: 'shield', group: 'Actions', run: () => (close(), go('/settings')) },
+    ...(browser ? [{ id: 'security', label: 'Two-factor sign-in and API tokens', icon: 'shield', group: 'Actions', run: () => (close(), go('/settings')) }] : []),
     ...(['light', 'dark', 'system'] as const).map((t) => ({ id: 'theme-' + t, label: `Theme: ${t}`, icon: 'sun', group: 'Actions', run: () => (setPrefs({ theme: t }), close()) })),
-    { id: 'signout', label: 'Sign out', icon: 'logout', group: 'Actions', run: onSignOut },
+    ...(browser ? [{ id: 'signout', label: 'Sign out', icon: 'logout', group: 'Actions', run: onSignOut }] : []),
     ...(services ?? []).map((s) => ({ id: 's' + s.id, label: s.name, icon: kindIcon(s.source), hint: s.status, group: 'Services', run: () => (close(), go(`/s/${s.id}`)) })),
   ]
   const [paletteQuery, setPaletteQuery] = useState('')
@@ -385,8 +388,8 @@ function Shell({ role, onSignOut }: { role: Role; onSignOut: () => void }) {
       ) : null}
 
       {selected && <ServicePanel key={selected.id} service={selected} services={services ?? []} tab={parts[2] || 'deployments'} first={query.has('first')} onChange={reloadServices} />}
-      {parts[0] === 'server' && <ServerPanel admin={role === 'admin'} onAdopt={setAdoptPick} />}
-      {parts[0] === 'settings' && <SettingsPanel admin={role === 'admin'} security={query.has('security')} />}
+      {parts[0] === 'server' && <ServerPanel admin={role === 'admin'} browser={browser} onAdopt={setAdoptPick} />}
+      {parts[0] === 'settings' && <SettingsPanel admin={role === 'admin'} browser={browser} security={query.has('security')} />}
       {parts[0] === 'new' && role !== 'viewer' && <NewService onClose={() => go('/')} onCreated={reloadServices} />}
       {adoptPick && <AdoptDialog container={adoptPick} all={externals ?? []} onClose={() => setAdoptPick(null)} onDone={afterAdopt} />}
       {palette && (

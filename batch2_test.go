@@ -100,8 +100,11 @@ func TestChannelSettingsOnlyAcceptTheServicesOwnHosts(t *testing.T) {
 	if strings.Contains(out, "AAH-abc") || !strings.Contains(out, `"telegram_token_set":true`) {
 		t.Errorf("secrets must never come back: %s", out)
 	}
-	if code, _ := ts.call("ossr_full", "PUT", "/api/settings", `{"telegram_chat":"1"}`); code != 401 {
-		t.Errorf("a token must not change alert channels: %d", code)
+	if code, _ := ts.call("ossr_read", "PUT", "/api/settings", `{"telegram_chat":"1"}`); code != 403 {
+		t.Errorf("a read token must not change alert channels: %d", code)
+	}
+	if code, _ := ts.call("ossr_full", "PUT", "/api/settings", `{"telegram_chat":"1"}`); code != 200 {
+		t.Errorf("an admin's full token (the desktop app) changes settings: %d", code)
 	}
 }
 
@@ -270,11 +273,11 @@ func TestPanelVersionsAndBackup(t *testing.T) {
 		t.Fatalf("latest: %v %q", err, a.setting("latest_version"))
 	}
 
-	if code, _ := ts.call("ossr_full", "POST", "/api/panel/backups", ""); code != 401 {
-		t.Error("only a browser session backs up the panel")
+	if code, _ := ts.call("ossr_read", "POST", "/api/panel/backups", ""); code != 403 {
+		t.Error("a read token must not back up the panel")
 	}
-	if code, _ := ts.call("ossr_full", "POST", "/api/panel/update", ""); code != 401 {
-		t.Error("only a browser session updates the panel")
+	if code, _ := ts.call("ossr_read", "POST", "/api/panel/update", ""); code != 403 {
+		t.Error("a read token must not update the panel")
 	}
 	a.db.Exec(`INSERT INTO services(name, source, created) VALUES('keepme', 'git', 0)`)
 	code, out := ts.call("session", "POST", "/api/panel/backups", "")

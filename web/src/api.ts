@@ -79,7 +79,8 @@ export interface Overview {
 export type Role = 'admin' | 'member' | 'viewer'
 
 export interface Me {
-  user?: { email: string; role: Role }
+  // token: the desktop app's API token scope ('full' or 'read'); empty in a browser
+  user?: { email: string; role: Role; token?: '' | 'full' | 'read' }
   needs_setup: boolean
 }
 

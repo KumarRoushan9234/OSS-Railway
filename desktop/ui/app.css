@@ -32,6 +32,7 @@ h1 { font-size: 20px; } h2 { font-size: 16px; } h3 { font-size: 14px; }
 p { margin: 0; }
 code, .mono { font-family: var(--mono); font-size: 12px; }
 
+[hidden] { display: none !important; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; font-weight: 500; cursor: pointer; }
 button:hover { background: var(--sunken); }
 button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
@@ -49,6 +50,7 @@ label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; font-weig
 .server { justify-content: flex-start; width: 100%; border: 0; background: transparent; font-weight: 400; height: 36px; }
 .server.active { background: var(--sunken); font-weight: 500; }
 .side > .ghost { justify-content: flex-start; color: var(--muted); }
+#update { margin-top: 8px; }
 
 main { overflow: auto; padding: 32px; display: grid; gap: 24px; align-content: start; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; }

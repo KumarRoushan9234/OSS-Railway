@@ -7,12 +7,17 @@
 //   reaches the web view.
 // - "Analyze" sends a service's recent logs to an AI model on *this* computer (Ollama by default),
 //   so a remote server's logs are analysed at home without a cloud AI.
+// - It lives in the tray and notifies about new alerts (tray.rs) and updates itself (update.rs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{fs, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+
+mod proxy;
+mod tray;
+mod update;
 
 const KEYRING_SERVICE: &str = "oss-railway-desktop";
 
@@ -135,6 +140,7 @@ async fn add_server(app: AppHandle, name: String, url: String, token: String) ->
 
 #[tauri::command]
 fn remove_server(app: AppHandle, id: String) -> Result<(), String> {
+    app.state::<proxy::Proxies>().close(&id);
     if let Ok(e) = keyring::Entry::new(KEYRING_SERVICE, &id) {
         let _ = e.delete_credential();
     }
@@ -159,15 +165,24 @@ async fn service_action(app: AppHandle, id: String, service: i64, action: String
     call(&s.url, &token(&id)?, reqwest::Method::POST, &format!("/api/services/{service}/{action}"), Some(json!({}))).await
 }
 
-/// Opens the server's full dashboard in its own window (it signs in there with its own session).
+/// Opens the server's full dashboard in its own window, signed in with the server's token through
+/// the app (proxy.rs). Older panels (0.5.x) don't accept tokens in the dashboard; for those the
+/// window shows the server's own page, where you sign in as in a browser.
 #[tauri::command]
-fn open_dashboard(app: AppHandle, id: String) -> Result<(), String> {
+async fn open_dashboard(app: AppHandle, id: String) -> Result<(), String> {
     let s = server(&app, &id)?;
-    let url = s.url.parse().map_err(|_| "bad url")?;
     let label = format!("dash-{}", id.replace(|c: char| !c.is_ascii_alphanumeric(), ""));
     if let Some(w) = app.get_webview_window(&label) {
         return w.set_focus().map_err(|e| e.to_string());
     }
+    let t = token(&id)?;
+    let me = call(&s.url, &t, reqwest::Method::GET, "/api/me", None).await?;
+    let address = if me["user"]["token"].as_str().is_some_and(|x| !x.is_empty()) {
+        app.state::<proxy::Proxies>().open(&id, &s.url, &t).await?
+    } else {
+        s.url.clone()
+    };
+    let url = address.parse().map_err(|_| "bad url")?;
     WebviewWindowBuilder::new(&app, label, WebviewUrl::External(url))
         .title(format!("{} — OSS Railway", s.name))
         .inner_size(1280.0, 840.0)
@@ -231,8 +246,15 @@ async fn analyze(app: AppHandle, id: String, service: i64) -> Result<String, Str
 
 fn main() {
     tauri::Builder::default()
+        // Starting the app again brings the running one forward instead of a second tray icon.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_main(app)))
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(proxy::Proxies::default())
+        .setup(|app| Ok(tray::setup(app.handle())?))
         .invoke_handler(tauri::generate_handler![
-            list_servers, add_server, remove_server, api_get, service_action, open_dashboard, get_settings, set_settings, analyze
+            list_servers, add_server, remove_server, api_get, service_action, open_dashboard, get_settings, set_settings, analyze,
+            update::check_update, update::install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running OSS Railway desktop");
@@ -272,5 +294,32 @@ mod live {
         let err = call(&base, &token, reqwest::Method::POST, "/api/services/1/deploy", Some(json!({}))).await.unwrap_err();
         assert!(err.contains("read-only"), "read-only token deployed: {err}");
         assert!(call(&base, "ossr_wrong", reqwest::Method::GET, "/api/services", None).await.is_err());
+    }
+
+    /// The full dashboard through the app's proxy, with a full-access token:
+    /// `OSSR_TEST_URL=… OSSR_TEST_FULL_TOKEN=ossr_… cargo test dashboard -- --ignored --nocapture`.
+    /// With OSSR_HOLD=<seconds> the proxy stays up and prints its address, to look at it in a browser.
+    #[tokio::test]
+    #[ignore]
+    async fn dashboard_through_the_proxy() {
+        let base = normalize_url(&std::env::var("OSSR_TEST_URL").expect("OSSR_TEST_URL")).unwrap();
+        let token = std::env::var("OSSR_TEST_FULL_TOKEN").expect("OSSR_TEST_FULL_TOKEN");
+        let proxies = proxy::Proxies::default();
+        let open = proxies.open("live", &base, &token).await.unwrap();
+        let origin = open.split("/__ossr").next().unwrap().to_string();
+        let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
+        let set = c.get(&open).send().await.unwrap().headers()["set-cookie"].to_str().unwrap().to_string();
+        let jar = set.split(';').next().unwrap().to_string();
+        let get = |p: &str| c.get(format!("{origin}{p}")).header("cookie", &jar).send();
+        let me: Value = get("/api/me").await.unwrap().json().await.unwrap();
+        assert_eq!(me["user"]["token"], "full", "{me}");
+        assert!(get("/api/services").await.unwrap().status().is_success());
+        assert!(get("/api/settings").await.unwrap().status().is_success(), "an admin's token reaches settings");
+        assert_eq!(get("/api/tokens").await.unwrap().status(), 401, "token management stays in the browser");
+        assert!(get("/").await.unwrap().text().await.unwrap().contains("<div id=\"root\">"));
+        if let Ok(secs) = std::env::var("OSSR_HOLD") {
+            println!("OPEN {open}");
+            tokio::time::sleep(Duration::from_secs(secs.parse().unwrap())).await;
+        }
     }
 }

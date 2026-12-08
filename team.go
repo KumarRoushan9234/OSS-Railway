@@ -49,13 +49,23 @@ func uidFrom(r *http.Request) int64 {
 
 // admin is for server-wide settings and the team: a signed-in browser whose account is an admin.
 func (a *App) admin(next http.HandlerFunc) http.HandlerFunc {
-	return a.authSession(func(w http.ResponseWriter, r *http.Request) {
+	return a.auth(a.requireAdmin(next))
+}
+
+// adminSession is for what a stolen token must never do: change the team (which creates accounts),
+// open a tunnel, or set up the GitHub App. An admin's browser only.
+func (a *App) adminSession(next http.HandlerFunc) http.HandlerFunc {
+	return a.authSession(a.requireAdmin(next))
+}
+
+func (a *App) requireAdmin(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
 		if a.userRole(uidFrom(r)) != roleAdmin {
 			httpError(w, http.StatusForbidden, "only an admin can do this")
 			return
 		}
 		next(w, r)
-	})
+	}
 }
 
 type teamMember struct {

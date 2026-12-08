@@ -119,13 +119,14 @@ sh scripts/check.sh
 
 ## Desktop app
 
-`desktop/` is a [Tauri](https://tauri.app) app. Add each server with its dashboard address and an API token (Settings → API tokens); tokens are kept in your system keychain.
+`desktop/` is a [Tauri](https://tauri.app) app. Add each server with its dashboard address and an API token (Settings → API tokens); tokens are kept in your system keychain. "Open dashboard" shows the server's full dashboard, already signed in: the app serves it on a private local address and adds the token to each request, so the page never sees it. With an admin's full-access token you control everything except sign-in security (password, two-factor, passkeys, API tokens), the team and remote access, which stay in the browser. Closing the window keeps the app in the tray, where it notifies you of new alerts from every server.
 
 ```bash
-cd desktop && cargo run
+cd web && npm ci && npm run build   # the app bundles the dashboard
+cd ../desktop && cargo run
 ```
 
-Installers are built for every release.
+Installers are built for every release. The app updates itself from GitHub releases once the project's updater key is set up: generate it with `npx @tauri-apps/cli signer generate -w ~/.tauri/oss-railway.key`, put the `.pub` file's contents in `desktop/updater.pub`, and add the private key and its password as the repository secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
 
 ## Releases
 

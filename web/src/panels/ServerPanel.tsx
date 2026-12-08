@@ -185,7 +185,7 @@ function SystemView({ s }: { s: SystemInfo }) {
 }
 
 // Everything on the machine: listening ports, every container (deployed here or not), volumes.
-export function ServerPanel({ admin, onAdopt }: { admin: boolean; onAdopt: (c: External) => void }) {
+export function ServerPanel({ admin, browser, onAdopt }: { admin: boolean; browser: boolean; onAdopt: (c: External) => void }) {
   const [info] = usePoll(() => api<ServerInfo>('/server'), 10000)
   const [system] = usePoll(() => api<SystemInfo>('/system'), 60000)
 
@@ -215,7 +215,7 @@ export function ServerPanel({ admin, onAdopt }: { admin: boolean; onAdopt: (c: E
               <Meter label="Disk" used={info.host.disk} total={info.host.disk_total} format={bytes} />
             </section>
 
-            {admin && <PanelView />}
+            {admin && <PanelView download={browser} />}
 
             {system && <SystemView s={system} />}
 
@@ -331,7 +331,8 @@ export function ServerPanel({ admin, onAdopt }: { admin: boolean; onAdopt: (c: E
 }
 
 // The panel itself: its version, one-click update, and backups of its own data.
-function PanelView() {
+// download: the panel's backup holds the key to every secret, so only a browser session gets it.
+function PanelView({ download }: { download: boolean }) {
   const [p, reload] = usePoll(() => api<PanelInfo>('/panel'), 60000)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
@@ -440,9 +441,11 @@ function PanelView() {
               {[b.note, bytes(b.size), b.offsite === 'ok' ? 'copied off-site' : b.offsite ? 'off-site copy failed' : ''].filter(Boolean).join(' · ')}
             </span>
           </span>
-          <a className="button" href={`/api/backups/${b.id}/download`}>
-            Download
-          </a>
+          {download && (
+            <a className="button" href={`/api/backups/${b.id}/download`}>
+              Download
+            </a>
+          )}
         </div>
       ))}
     </section>

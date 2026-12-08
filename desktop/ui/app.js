@@ -214,4 +214,27 @@ $('#settings-form').addEventListener('submit', async (e) => {
   }
 })
 
+// A newer release on GitHub shows an update button; installing restarts the app.
+async function checkUpdate() {
+  const u = await invoke('check_update').catch(() => null)
+  const b = $('#update')
+  b.hidden = !u
+  if (u) b.textContent = `Update to ${u.version}`
+}
+
+$('#update').onclick = async () => {
+  const b = $('#update')
+  b.disabled = true
+  b.textContent = 'Updating…'
+  try {
+    await invoke('install_update')
+  } catch (err) {
+    b.disabled = false
+    b.textContent = 'Update failed, retry'
+    b.title = String(err)
+  }
+}
+
 loadServers()
+checkUpdate()
+setInterval(checkUpdate, 6 * 3600 * 1000)
