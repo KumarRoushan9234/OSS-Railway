@@ -255,11 +255,17 @@ func (a *App) runContainer(ctx context.Context, s *Service, id int64, name, imag
 		"--label", "ossr.service=" + strconv.FormatInt(s.ID, 10),
 		"--label", "ossr.deployment=" + strconv.FormatInt(id, 10),
 		"--log-opt", "max-size=10m", "--log-opt", "max-file=3"}
+	if alias := networkAlias(s); alias != "" {
+		args = append(args, "--network-alias", alias)
+	}
 	if s.CPU > 0 {
 		args = append(args, "--cpus", strconv.FormatFloat(s.CPU, 'f', 2, 64))
 	}
 	if s.Memory > 0 {
 		args = append(args, "--memory", strconv.Itoa(s.Memory)+"m")
+	}
+	if s.Volume != "" { // the same named volume follows every deploy, so files survive redeploys
+		args = append(args, "-v", appVolume(s)+":"+s.Volume)
 	}
 	cmdEnv := os.Environ()
 	for _, k := range sortedKeys(vars) {
@@ -271,6 +277,15 @@ func (a *App) runContainer(ctx context.Context, s *Service, id int64, name, imag
 		return fmt.Errorf("container did not start: %w", err)
 	}
 	return nil
+}
+
+// networkAlias lets other apps reach this one by its service name (http://web:3000), as in
+// Compose. Names starting with ossr are left out so no app can stand in for the panel or Caddy.
+func networkAlias(s *Service) string {
+	if strings.HasPrefix(s.Name, "ossr") {
+		return ""
+	}
+	return s.Name
 }
 
 // waitHealthy waits until the container is running and accepts TCP on its port.

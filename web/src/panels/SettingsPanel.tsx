@@ -4,21 +4,22 @@ import { go, useFlash } from '../hooks'
 import { accents, setPrefs, usePrefs, type Density, type Theme } from '../prefs'
 import { Icon } from '../components/ui'
 import { Account, Activity, Passkeys, Tokens, TwoFactor } from './Security'
-import { AISettings, RemoteAccess } from './Integrations'
+import { AISettings, OffsiteBackups, RemoteAccess } from './Integrations'
+import { Team } from './Team'
 
 type ServerSettings = Record<string, string | boolean>
 
-export function SettingsPanel({ security = false }: { security?: boolean }) {
+export function SettingsPanel({ admin, security = false }: { admin: boolean; security?: boolean }) {
   const prefs = usePrefs()
   const [s, setS] = useState<ServerSettings | null>(null)
   const [gh, setGh] = useState<{ connected: boolean; app_slug: string } | null>(null)
-  const [smtpPass, setSmtpPass] = useState('')
-  const [webhook, setWebhook] = useState('')
+  const [secret, setSecret] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
   const [saved, flash] = useFlash()
   const [report, setReport] = useState<{ subject: string; body: string } | null>(null)
 
   useEffect(() => {
+    if (!admin) return // server-wide settings are an admin's
     Promise.all([api<ServerSettings>('/settings'), api<{ connected: boolean; app_slug: string }>('/github')]).then(
       ([a, b]) => {
         setS(a)
@@ -26,7 +27,7 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
       },
       (e) => setError(e.message),
     )
-  }, [])
+  }, [admin])
 
   const str = (k: string) => String(s?.[k] ?? '')
   const bind = (k: string) => ({ value: str(k), onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setS({ ...s, [k]: e.target.value }) })
@@ -37,13 +38,22 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
       const body: Record<string, string> = { ...extra }
       for (const f of fields) body[f] = str(f)
       setS(await api<ServerSettings>('/settings', { method: 'PUT', body }))
-      setSmtpPass('')
-      setWebhook('')
+      setSecret({})
       flash(section)
     } catch (e) {
       setError((e as Error).message)
     }
   }
+
+  // A secret is never sent back: its field stays empty, showing dots when one is saved.
+  const secretInput = (k: string, placeholder = '') => ({
+    value: secret[k] ?? '',
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setSecret({ ...secret, [k]: e.target.value }),
+    placeholder: s?.[k + '_set'] ? '••••••••' : placeholder,
+    autoComplete: 'off',
+    spellCheck: false,
+  })
+  const filledSecrets = () => Object.fromEntries(Object.entries(secret).filter(([, v]) => v))
 
   const dashed = s?.public_ip ? String(s.public_ip).replaceAll('.', '-') + '.sslip.io' : ''
 
@@ -106,10 +116,16 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
         <TwoFactor highlight={security} />
         <Passkeys />
         <Tokens />
-        <AISettings />
-        <RemoteAccess />
+        {admin && (
+          <>
+            <Team />
+            <AISettings />
+            <OffsiteBackups />
+            <RemoteAccess />
+          </>
+        )}
 
-        {s && (
+        {admin && s && (
           <>
             <form
               className="card panel stack"
@@ -142,10 +158,7 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
               className="card panel stack"
               onSubmit={(e) => {
                 e.preventDefault()
-                const extra: Record<string, string> = {}
-                if (smtpPass) extra.smtp_pass = smtpPass
-                if (webhook) extra.webhook_url = webhook
-                save('alerts', ['smtp_host', 'smtp_port', 'smtp_user', 'alert_from', 'alert_to'], extra)
+                save('alerts', ['smtp_host', 'smtp_port', 'smtp_user', 'alert_from', 'alert_to', 'telegram_chat'], filledSecrets())
               }}
             >
               <h2>Alerts</h2>
@@ -166,15 +179,28 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
                 </label>
                 <label>
                   SMTP password
-                  <input type="password" value={smtpPass} onChange={(e) => setSmtpPass(e.target.value)} placeholder={s.smtp_pass_set ? '••••••••' : ''} autoComplete="new-password" />
+                  <input type="password" {...secretInput('smtp_pass')} autoComplete="new-password" />
                 </label>
               </div>
               <label>
                 From <input {...bind('alert_from')} placeholder="alerts@example.com" />
               </label>
+              <div className="two">
+                <label>
+                  Telegram bot token <input {...secretInput('telegram_token', '123456:ABC…')} />
+                </label>
+                <label>
+                  Telegram chat <input {...bind('telegram_chat')} placeholder="-100123… or @channel" autoComplete="off" />
+                </label>
+              </div>
               <label>
-                Slack or Discord webhook
-                <input value={webhook} onChange={(e) => setWebhook(e.target.value)} placeholder={s.webhook_url_set ? '••••••••' : 'https://hooks.slack.com/…'} autoComplete="off" />
+                Slack webhook <input {...secretInput('slack_webhook', 'https://hooks.slack.com/services/…')} />
+              </label>
+              <label>
+                Discord webhook <input {...secretInput('discord_webhook', 'https://discord.com/api/webhooks/…')} />
+              </label>
+              <label>
+                Other webhook <input {...secretInput('webhook_url', 'https://…')} />
               </label>
               <div className="row">
                 <button className="primary">{saved === 'alerts' ? 'Saved' : 'Save'}</button>
@@ -215,6 +241,37 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
               )}
             </section>
 
+            <form
+              className="card panel stack"
+              onSubmit={(e) => {
+                e.preventDefault()
+                save('status', ['status_page', 'status_title'])
+              }}
+            >
+              <div className="spread">
+                <h2>Status page</h2>
+                <select style={{ width: 'auto' }} {...bind('status_page')}>
+                  <option value="">Off</option>
+                  <option value="on">Public</option>
+                </select>
+              </div>
+              {str('status_page') === 'on' && (
+                <>
+                  <label>
+                    Title <input {...bind('status_title')} placeholder="Status" maxLength={80} />
+                  </label>
+                  {(str('panel_domain') || dashed) && (
+                    <a href={`https://${str('panel_domain') || dashed}/status`} target="_blank" rel="noreferrer" className="ellipsis">
+                      {(str('panel_domain') || dashed) + '/status'}
+                    </a>
+                  )}
+                </>
+              )}
+              <div>
+                <button className="primary">{saved === 'status' ? 'Saved' : 'Save'}</button>
+              </div>
+            </form>
+
             <section className="card panel stack">
               <h2>GitHub</h2>
               {gh?.connected ? (
@@ -237,7 +294,7 @@ export function SettingsPanel({ security = false }: { security?: boolean }) {
             </section>
           </>
         )}
-        <Activity />
+        {admin && <Activity />}
       </div>
     </aside>
   )

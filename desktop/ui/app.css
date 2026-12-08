@@ -1,18 +1,28 @@
+/* Google Fonts, bundled so the app works offline and sends nothing to Google (OFL, see fonts/). */
+@font-face { font-family: 'Instrument Sans'; src: url('fonts/instrument-sans-latin-wght-normal.woff2') format('woff2'); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
 :root {
   --bg: #f7f7f5; --surface: #fff; --sunken: #efefec; --border: #e3e3df;
   --text: #1b1b19; --muted: #66665f; --faint: #8f8f88;
   --accent: #0e8a62; --accent-text: #fff; --accent-soft: #e2f3ec; --danger: #c2372b; --warn: #a86400;
-  --font: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+  --font: 'Instrument Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
   color-scheme: light;
 }
+/* Dark follows the system unless Light or Dark is chosen in the sidebar. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme='light']) {
     --bg: #0f0f0e; --surface: #181817; --sunken: #0b0b0a; --border: #2a2a28;
     --text: #ededea; --muted: #a1a19b; --faint: #74746e;
     --accent: #34c48f; --accent-text: #08130e; --accent-soft: #12291f; --danger: #f2685b; --warn: #f0b04a;
     color-scheme: dark;
   }
+}
+:root[data-theme='dark'] {
+    --bg: #0f0f0e; --surface: #181817; --sunken: #0b0b0a; --border: #2a2a28;
+    --text: #ededea; --muted: #a1a19b; --faint: #74746e;
+    --accent: #34c48f; --accent-text: #08130e; --accent-soft: #12291f; --danger: #f2685b; --warn: #f0b04a;
+    color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -67,3 +77,11 @@ main { overflow: auto; padding: 32px; display: grid; gap: 24px; align-content: s
 dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); width: min(460px, 92vw); padding: 24px; }
 dialog::backdrop { background: rgb(0 0 0 / .3); }
 @media (max-width: 760px) { body { grid-template-columns: 1fr; } .side { display: none; } .tiles { grid-template-columns: 1fr; } main { padding: 16px; } }
+.theme { display: flex; gap: 2px; padding: 2px; margin-top: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--sunken); }
+.theme button { flex: 1; height: 28px; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 12px; }
+.theme button[aria-pressed='true'] { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgb(0 0 0 / 0.08); }
+.facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; margin: 0; padding: 4px 16px; font-size: 13px; }
+.facts div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.facts dt { color: var(--muted); flex: none; }
+.facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+@media (max-width: 1000px) { .facts { grid-template-columns: minmax(0, 1fr); } }

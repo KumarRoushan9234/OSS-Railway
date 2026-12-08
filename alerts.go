@@ -2,14 +2,12 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
-	"net/http"
 	"net/smtp"
 	"net/url"
 	"os/exec"
@@ -40,15 +38,16 @@ func (a *App) notify(kind string, serviceID int64, msg string) {
 	lastSentMu.Unlock()
 	a.addAlert(kind, serviceID, msg)
 	a.log.Warn("alert", "kind", kind, "message", msg)
-	go a.send("[OSS Railway] "+msg, msg+"\n\nTime: "+time.Now().UTC().Format(time.RFC1123))
+	if a.shouldSend(kind, serviceID) {
+		go a.send("[OSS Railway] "+msg, msg+"\n\nTime: "+time.Now().UTC().Format(time.RFC1123))
+	}
 }
 
 func (a *App) send(subject, body string) {
-	if err := a.sendEmail(subject, body); err != nil {
-		a.log.Error("send alert email", "err", err)
-	}
-	if err := a.sendWebhook(subject); err != nil {
-		a.log.Error("send alert webhook", "err", err)
+	for _, r := range a.sendAll(subject, body) {
+		if r.Err != "" {
+			a.log.Error("send alert", "channel", r.Channel, "err", r.Err)
+		}
 	}
 }
 
@@ -142,17 +141,7 @@ func (a *App) sendWebhook(text string) error {
 	if hook == "" {
 		return nil
 	}
-	b, _ := json.Marshal(map[string]string{"text": text, "content": text})
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Post(hook, "application/json", bytes.NewReader(b))
-	if err != nil {
-		return err
-	}
-	resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		return fmt.Errorf("webhook returned %s", resp.Status)
-	}
-	return nil
+	return postJSON(hook, map[string]string{"text": text, "content": text}, "the webhook")
 }
 
 func validWebhook(u string) bool {
@@ -258,8 +247,10 @@ func (a *App) scheduler(ctx context.Context) {
 			a.setSetting(k, today)
 		}
 	}
+	go a.checkLatestVersion(ctx)
 	t := time.NewTicker(time.Minute)
 	defer t.Stop()
+	lastCron := time.Now().Truncate(time.Minute)
 	for {
 		select {
 		case <-ctx.Done():
@@ -267,6 +258,16 @@ func (a *App) scheduler(ctx context.Context) {
 		case <-t.C:
 		}
 		n := time.Now()
+		// Every minute since the last tick gets its cron check, so a late tick never skips a run.
+		minute := n.Truncate(time.Minute)
+		if minute.Sub(lastCron) > 5*time.Minute {
+			lastCron = minute.Add(-time.Minute)
+		}
+		for m := lastCron.Add(time.Minute); !m.After(minute); m = m.Add(time.Minute) {
+			a.runDueCron(m)
+		}
+		lastCron = minute
+		go a.runUptimeChecks(ctx)
 		today := n.Format("2006-01-02")
 		if n.Hour() >= 3 && a.setting("last_backup_day") != today {
 			a.setSetting("last_backup_day", today)
@@ -284,6 +285,10 @@ func (a *App) scheduler(ctx context.Context) {
 		if n.Minute() == 0 {
 			a.db.Exec(`DELETE FROM metrics WHERE ts < ?`, n.Add(-metricsKeep).Unix())
 			a.db.Exec(`DELETE FROM alerts WHERE ts < ?`, n.Add(-90*24*time.Hour).Unix())
+			a.db.Exec(`DELETE FROM uptime_checks WHERE ts < ?`, n.Add(-uptimeKeep).Unix())
+			if n.Hour()%6 == 0 {
+				go a.checkLatestVersion(ctx)
+			}
 		}
 	}
 }
@@ -291,13 +296,17 @@ func (a *App) scheduler(ctx context.Context) {
 func (a *App) dailyBackups(ctx context.Context) {
 	services, _ := a.services()
 	for _, s := range services {
-		if (s.Source == "postgres" || s.Source == "mysql") && containerRunning(ctx, dbContainer(s)) {
-			bctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
-			if _, err := a.backup(bctx, s); err != nil {
-				a.log.Error("daily backup", "service", s.Name, "err", err)
-			}
-			cancel()
+		if !canBackup(s) || (s.IsDatabase() && !containerRunning(ctx, dbContainer(s))) {
+			continue
 		}
+		bctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		if _, err := a.backup(bctx, s, "daily"); err != nil {
+			a.log.Error("daily backup", "service", s.Name, "err", err)
+		}
+		cancel()
+	}
+	if _, err := a.panelBackup("daily"); err != nil {
+		a.log.Error("daily panel backup", "err", err)
 	}
 }
 

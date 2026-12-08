@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ago, api, bytes, linkServices, type External, type Me, type Overview, type Point, type Service } from './api'
+import { ago, api, bytes, linkServices, type External, type Me, type Overview, type Point, type Role, type Service } from './api'
 import { go, isTyping, useKey, usePoll, useRoute } from './hooks'
 import { setPrefs } from './prefs'
 import { passkeysSupported, signInWithPasskey } from './passkey'
@@ -20,8 +20,59 @@ export function App() {
   useEffect(load, [load])
 
   if (!me) return null
+  const joinToken = location.hash.match(/^#\/join\/([\w-]+)$/)?.[1]
+  if (!me.user && joinToken) return <Join token={joinToken} onDone={() => (go('/'), load())} />
   if (!me.user) return <Auth setup={me.needs_setup} onDone={load} />
-  return <Shell onSignOut={() => api('/logout', { method: 'POST' }).then(load)} />
+  return <Shell role={me.user.role} onSignOut={() => api('/logout', { method: 'POST' }).then(load)} />
+}
+
+// Joining with an invite link: the role comes from the link, the account from this form.
+function Join({ token, onDone }: { token: string; onDone: () => void }) {
+  const [role, setRole] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    api<{ role: string }>('/join/' + token).then((r) => setRole(r.role), (e) => setError(e.message))
+  }, [token])
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await api('/join', { method: 'POST', body: { token, email, password } })
+      onDone()
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="auth">
+      <form className="card stack" onSubmit={submit}>
+        <div className="row">
+          <Logo />
+          <h1>Join OSS Railway</h1>
+        </div>
+        {role && <p className="muted">You are invited as {role === 'admin' ? 'an admin' : 'a ' + role}.</p>}
+        <label>
+          Email <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="username" required autoFocus disabled={!role} />
+        </label>
+        <label>
+          Password
+          <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" minLength={10} required disabled={!role} />
+        </label>
+        {error && <p className="error">{error}</p>}
+        <button className="primary" style={{ height: 36 }} disabled={busy || !role}>
+          Create account
+        </button>
+      </form>
+    </div>
+  )
 }
 
 function Auth({ setup, onDone }: { setup: boolean; onDone: () => void }) {
@@ -170,7 +221,7 @@ function SecondFactor({ emailRecovery, onDone, onRestart }: { emailRecovery: boo
   )
 }
 
-function Shell({ onSignOut }: { onSignOut: () => void }) {
+function Shell({ role, onSignOut }: { role: Role; onSignOut: () => void }) {
   const { parts, query } = useRoute()
   const [services, reloadServices] = usePoll(() => api<Service[]>('/services'), 5000)
   const [externals, reloadExternals] = usePoll(() => api<External[]>('/external'), 20000)
@@ -292,9 +343,11 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
           <a className={`button ghost icon${parts[0] === 'settings' ? ' active' : ''}`} href="#/settings" aria-label="Settings">
             <Icon name="settings" />
           </a>
-          <button className="primary" onClick={() => go('/new')}>
-            <Icon name="plus" /> New
-          </button>
+          {role !== 'viewer' && (
+            <button className="primary" onClick={() => go('/new')}>
+              <Icon name="plus" /> New
+            </button>
+          )}
         </div>
       </header>
 
@@ -332,9 +385,9 @@ function Shell({ onSignOut }: { onSignOut: () => void }) {
       ) : null}
 
       {selected && <ServicePanel key={selected.id} service={selected} services={services ?? []} tab={parts[2] || 'deployments'} first={query.has('first')} onChange={reloadServices} />}
-      {parts[0] === 'server' && <ServerPanel onAdopt={setAdoptPick} />}
-      {parts[0] === 'settings' && <SettingsPanel security={query.has('security')} />}
-      {parts[0] === 'new' && <NewService onClose={() => go('/')} onCreated={reloadServices} />}
+      {parts[0] === 'server' && <ServerPanel admin={role === 'admin'} onAdopt={setAdoptPick} />}
+      {parts[0] === 'settings' && <SettingsPanel admin={role === 'admin'} security={query.has('security')} />}
+      {parts[0] === 'new' && role !== 'viewer' && <NewService onClose={() => go('/')} onCreated={reloadServices} />}
       {adoptPick && <AdoptDialog container={adoptPick} all={externals ?? []} onClose={() => setAdoptPick(null)} onDone={afterAdopt} />}
       {palette && (
         <Modal onClose={close} label="Search">

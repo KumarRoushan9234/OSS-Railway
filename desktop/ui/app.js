@@ -11,6 +11,9 @@ const bytes = (n) => {
   return (n / 1024 ** i).toFixed(i ? 1 : 0) + ' ' + u[i]
 }
 
+document.querySelectorAll('.theme button').forEach((b) => b.addEventListener('click', () => setTheme(b.value)))
+applyTheme(readTheme())
+
 let servers = []
 let current = null
 let timer = 0
@@ -52,6 +55,8 @@ async function render() {
     $('#remove').onclick = () => removeServer(id)
     return
   }
+  // Servers older than 0.5 have no /api/system; leave the section out for them.
+  const sys = await invoke('api_get', { id, path: '/api/system' }).catch(() => null)
   if (current !== id) return
   const h = info.host
   const pct = (a, b) => (b ? Math.min(100, (a / b) * 100) : 0)
@@ -66,6 +71,7 @@ async function render() {
       <div class="card tile"><span class="muted">Memory</span><b>${bytes(h.mem)}</b><div class="bar"><div style="width:${pct(h.mem, h.mem_total)}%"></div></div><span class="faint">of ${bytes(h.mem_total)}</span></div>
       <div class="card tile"><span class="muted">Disk</span><b>${bytes(h.disk)}</b><div class="bar"><div style="width:${pct(h.disk, h.disk_total)}%"></div></div><span class="faint">of ${bytes(h.disk_total)}</span></div>
     </section>
+    ${sys ? systemSection(sys) : ''}
     <section class="stack" style="gap:8px">
       <h2>Services</h2>
       <div class="card">${services.map((v) => `
@@ -89,6 +95,36 @@ async function render() {
   $('#dash').onclick = () => invoke('open_dashboard', { id }).catch((e) => alert(e))
   $('#remove').onclick = () => removeServer(id)
   if (open) document.querySelector(`.svc[data-svc="${open}"]`)?.setAttribute('data-open', '')
+}
+
+const since = (sec) => {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60)
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
+}
+
+// The server's configuration, as on the dashboard's Server page. Empty values are left out.
+function systemSection(s) {
+  const facts = [
+    ['Host', s.hostname],
+    ['OS', s.os],
+    ['Kernel', s.kernel && `${s.kernel} · ${s.arch}`],
+    ['CPU', s.cpus ? `${s.cpus} cores${s.cpu_model ? ' · ' + s.cpu_model : ''}` : ''],
+    ['Memory', s.memory ? bytes(s.memory) : ''],
+    ['Swap', s.swap ? `${bytes(s.swap_used)} / ${bytes(s.swap)}` : s.memory ? 'none' : ''], // 'none' only when memory was read
+    ['Disk', s.disk ? `${bytes(s.disk_used)} / ${bytes(s.disk)}` : ''],
+    ['Uptime', s.uptime ? since(s.uptime) : ''],
+    ['Load', s.uptime ? s.load.map((n) => n.toFixed(2)).join('  ') : ''],
+    ['Panel', s.panel && 'v' + s.panel.replace(/^v/, '')],
+    ['Docker', s.docker && `${s.docker} · ${s.storage_driver}`],
+    ['Containers', s.docker ? `${s.containers} · ${s.images} images` : ''],
+    ['Caddy', s.caddy],
+    ['Railpack', s.railpack],
+    ['Public IP', s.public_ip],
+    ['Panel domain', s.panel_domain],
+    ['App domain', s.base_domain],
+  ].filter(([, v]) => v)
+  if (!facts.length) return ''
+  return `<section class="stack" style="gap:8px"><h2>System</h2><dl class="card facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl></section>`
 }
 
 $('#main').addEventListener('click', async (e) => {

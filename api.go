@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 )
 
 func (a *App) routes(dist fs.FS) http.Handler {
@@ -43,14 +44,37 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("GET /api/services/{id}/backups", a.auth(a.handleBackups))
 	m.HandleFunc("POST /api/services/{id}/backups", a.auth(a.handleCreateBackup))
 	m.HandleFunc("GET /api/backups/{id}/download", a.auth(a.handleDownloadBackup))
+	m.HandleFunc("POST /api/services/{id}/backups/{backup}/restore", a.auth(a.handleRestoreBackup))
+	m.HandleFunc("GET /api/templates", a.auth(a.handleTemplates))
+	m.HandleFunc("POST /api/compose", a.auth(a.handleCompose))
+	m.HandleFunc("POST /api/templates/{id}", a.auth(a.handleCreateFromTemplate))
+	m.HandleFunc("GET /api/services/{id}/cron", a.auth(a.handleListCron))
+	m.HandleFunc("POST /api/services/{id}/cron", a.auth(a.handleCreateCron))
+	m.HandleFunc("PATCH /api/cron/{id}", a.auth(a.handleUpdateCron))
+	m.HandleFunc("DELETE /api/cron/{id}", a.auth(a.handleDeleteCron))
+	m.HandleFunc("POST /api/cron/{id}/run", a.auth(a.handleRunCron))
+	m.HandleFunc("GET /api/cron/{id}/runs", a.auth(a.handleCronRuns))
+	m.HandleFunc("POST /api/settings/test-s3", a.admin(a.handleTestS3))
+	m.HandleFunc("GET /api/services/{id}/uptime", a.auth(a.handleUptime))
+	m.HandleFunc("GET /api/panel", a.auth(a.handlePanel))
+	m.HandleFunc("POST /api/panel/update", a.admin(a.handlePanelUpdate))
+	m.HandleFunc("POST /api/panel/backups", a.admin(a.handlePanelBackup))
+	m.HandleFunc("GET /api/team", a.admin(a.handleTeam))
+	m.HandleFunc("POST /api/team/invites", a.admin(a.handleCreateInvite))
+	m.HandleFunc("DELETE /api/team/invites/{id}", a.admin(a.handleDeleteInvite))
+	m.HandleFunc("PATCH /api/team/{id}", a.admin(a.handleSetRole))
+	m.HandleFunc("DELETE /api/team/{id}", a.admin(a.handleRemoveMember))
+	m.HandleFunc("GET /api/join/{token}", a.handleInviteInfo)
+	m.HandleFunc("POST /api/join", csrfOnly(a.handleJoin))
+	m.HandleFunc("GET /status", a.handleStatusPage) // public, only when turned on in Settings
 	m.HandleFunc("GET /api/deployments/{id}/logs", a.auth(a.handleDeployLogs))
 	m.HandleFunc("POST /api/deployments/{id}/rollback", a.auth(a.handleRollback))
 	m.HandleFunc("GET /api/metrics/host", a.auth(a.handleHostMetrics))
 	m.HandleFunc("GET /api/alerts", a.auth(a.handleAlerts))
-	m.HandleFunc("GET /api/settings", a.authSession(a.handleGetSettings))
-	m.HandleFunc("PUT /api/settings", a.authSession(a.handlePutSettings))
-	m.HandleFunc("POST /api/settings/test-alert", a.authSession(a.handleTestAlert))
-	m.HandleFunc("POST /api/settings/test-report", a.authSession(a.handleTestReport))
+	m.HandleFunc("GET /api/settings", a.admin(a.handleGetSettings))
+	m.HandleFunc("PUT /api/settings", a.admin(a.handlePutSettings))
+	m.HandleFunc("POST /api/settings/test-alert", a.admin(a.handleTestAlert))
+	m.HandleFunc("POST /api/settings/test-report", a.admin(a.handleTestReport))
 
 	m.HandleFunc("POST /api/login/2fa", csrfOnly(a.handleLogin2FA))
 	m.HandleFunc("POST /api/login/recover", csrfOnly(a.handleLoginRecover))
@@ -61,10 +85,10 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("POST /api/2fa/disable", a.authSession(a.handle2FADisable))
 	m.HandleFunc("POST /api/2fa/recovery-codes", a.authSession(a.handle2FARecoveryCodes))
 	m.HandleFunc("POST /api/services/{id}/explain", a.auth(a.handleExplain))
-	m.HandleFunc("POST /api/ai/test", a.authSession(a.handleAITest))
-	m.HandleFunc("GET /api/tunnel", a.authSession(a.handleTunnelStatus))
-	m.HandleFunc("POST /api/tunnel", a.authSession(a.handleTunnelStart))
-	m.HandleFunc("DELETE /api/tunnel", a.authSession(a.handleTunnelStop))
+	m.HandleFunc("POST /api/ai/test", a.admin(a.handleAITest))
+	m.HandleFunc("GET /api/tunnel", a.admin(a.handleTunnelStatus))
+	m.HandleFunc("POST /api/tunnel", a.admin(a.handleTunnelStart))
+	m.HandleFunc("DELETE /api/tunnel", a.admin(a.handleTunnelStop))
 	m.HandleFunc("GET /api/external", a.auth(a.handleExternal))
 	m.HandleFunc("POST /api/adopt", a.auth(a.handleAdopt))
 	m.HandleFunc("POST /api/services/{id}/stop", a.auth(a.handleStop))
@@ -76,7 +100,7 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("DELETE /api/passkeys/{id}", a.authSession(a.handleDeletePasskey))
 	m.HandleFunc("POST /api/passkeys/login/begin", csrfOnly(a.handlePasskeyLoginBegin))
 	m.HandleFunc("POST /api/passkeys/login/finish", csrfOnly(a.handlePasskeyLoginFinish))
-	m.HandleFunc("GET /api/audit", a.authSession(a.handleAudit))
+	m.HandleFunc("GET /api/audit", a.admin(a.handleAudit))
 	m.HandleFunc("POST /api/password", a.authSession(a.handleChangePassword))
 	m.HandleFunc("GET /api/sessions", a.authSession(a.handleSessions))
 	m.HandleFunc("DELETE /api/sessions", a.authSession(a.handleSignOutOthers))
@@ -89,10 +113,10 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("GET /api/services/{id}/resources", a.auth(a.handleResources))
 
 	m.HandleFunc("GET /api/github", a.auth(a.handleGitHubStatus))
-	m.HandleFunc("DELETE /api/github", a.authSession(a.handleGitHubDisconnect))
-	m.HandleFunc("GET /api/github/manifest", a.authSession(a.handleGitHubManifest))
-	m.HandleFunc("GET /api/github/callback", a.authSession(a.handleGitHubCallback))
-	m.HandleFunc("GET /api/github/installed", a.authSession(a.handleGitHubInstalled))
+	m.HandleFunc("DELETE /api/github", a.admin(a.handleGitHubDisconnect))
+	m.HandleFunc("GET /api/github/manifest", a.admin(a.handleGitHubManifest))
+	m.HandleFunc("GET /api/github/callback", a.admin(a.handleGitHubCallback))
+	m.HandleFunc("GET /api/github/installed", a.admin(a.handleGitHubInstalled))
 	m.HandleFunc("GET /api/github/repos", a.auth(a.handleGitHubRepos))
 	m.HandleFunc("POST /api/github/webhook", a.handleGitHubWebhook) // authenticated by HMAC signature
 
@@ -255,6 +279,7 @@ type serviceInput struct {
 	Image   string `json:"image"`
 	RootDir string `json:"root_dir"`
 	Port    int    `json:"port"`
+	Volume  string `json:"volume"` // persistent folder for apps, e.g. /data
 }
 
 func (in *serviceInput) validate() error {
@@ -273,6 +298,13 @@ func (in *serviceInput) validate() error {
 	}
 	if _, err := safeJoin("/x", in.RootDir); err != nil {
 		return err
+	}
+	in.Volume = strings.TrimSpace(in.Volume)
+	if err := validVolumePath(in.Volume); err != nil {
+		return err
+	}
+	if _, isDB := dbTemplates[in.Source]; isDB && in.Volume != "" {
+		return errors.New("databases already keep their data in a volume")
 	}
 	switch in.Source {
 	case "github":
@@ -324,8 +356,8 @@ func (a *App) handleCreateService(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	res, err := a.db.Exec(`INSERT INTO services(name, source, repo, branch, image, root_dir, port, created) VALUES(?,?,?,?,?,?,?,?)`,
-		in.Name, in.Source, in.Repo, in.Branch, in.Image, in.RootDir, in.Port, now())
+	res, err := a.db.Exec(`INSERT INTO services(name, source, repo, branch, image, root_dir, port, volume, created) VALUES(?,?,?,?,?,?,?,?,?)`,
+		in.Name, in.Source, in.Repo, in.Branch, in.Image, in.RootDir, in.Port, in.Volume, now())
 	if err != nil {
 		serverError(w, a, err)
 		return
@@ -359,13 +391,17 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 		AutoDeploy *bool    `json:"autodeploy"`
 		CPU        *float64 `json:"cpu"`
 		Memory     *int     `json:"memory"`
+		Volume     *string  `json:"volume"`
+		Notify     *string  `json:"notify"`
+		CheckPath  *string  `json:"check_path"`
+		Previews   *bool    `json:"previews"`
 		X          *float64 `json:"x"`
 		Y          *float64 `json:"y"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	if s.IsExternal() && (in.Branch != nil || in.RootDir != nil || in.Port != nil || in.Domain != nil || in.Image != nil || in.AutoDeploy != nil) {
+	if s.IsExternal() && (in.Branch != nil || in.RootDir != nil || in.Port != nil || in.Domain != nil || in.Image != nil || in.AutoDeploy != nil || in.Volume != nil) {
 		httpError(w, http.StatusBadRequest, "for an adopted container only CPU and memory limits can be changed here")
 		return
 	}
@@ -425,8 +461,50 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 	if in.AutoDeploy != nil {
 		s.AutoDeploy = *in.AutoDeploy
 	}
-	_, err := a.db.Exec(`UPDATE services SET branch=?, root_dir=?, port=?, domain=?, image=?, autodeploy=?, cpu=?, memory=?, x=?, y=? WHERE id=?`,
-		s.Branch, s.RootDir, s.Port, s.Domain, s.Image, s.AutoDeploy, s.CPU, s.Memory, s.X, s.Y, s.ID)
+	if in.Volume != nil {
+		v := strings.TrimSpace(*in.Volume)
+		if s.IsDatabase() {
+			httpError(w, http.StatusBadRequest, "databases already keep their data in a volume")
+			return
+		}
+		if err := validVolumePath(v); err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		s.Volume = v
+	}
+	if in.Notify != nil {
+		rule := *in.Notify
+		if rule == "all" {
+			rule = notifyAll
+		}
+		if !validNotifyRule(rule) {
+			httpError(w, http.StatusBadRequest, "alerts rule is all, failures or off")
+			return
+		}
+		s.Notify = rule
+	}
+	if in.Previews != nil {
+		if s.Source != "github" || s.ParentID != 0 {
+			httpError(w, http.StatusBadRequest, "pull request previews are for services deployed from GitHub")
+			return
+		}
+		s.Previews = *in.Previews
+	}
+	if in.CheckPath != nil {
+		p := strings.TrimSpace(*in.CheckPath)
+		if p != "" && (s.IsDatabase() || s.IsExternal()) {
+			httpError(w, http.StatusBadRequest, "uptime checks are for apps with a public address")
+			return
+		}
+		if err := validCheckPath(p); err != nil {
+			httpError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		s.CheckPath = p
+	}
+	_, err := a.db.Exec(`UPDATE services SET branch=?, root_dir=?, port=?, domain=?, image=?, autodeploy=?, cpu=?, memory=?, volume=?, notify=?, check_path=?, previews=?, x=?, y=? WHERE id=?`,
+		s.Branch, s.RootDir, s.Port, s.Domain, s.Image, s.AutoDeploy, s.CPU, s.Memory, s.Volume, s.Notify, s.CheckPath, s.Previews, s.X, s.Y, s.ID)
 	if err != nil {
 		serverError(w, a, err)
 		return
@@ -487,24 +565,7 @@ func (a *App) handleDeleteService(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
-	if out, err := docker(ctx, "ps", "-aq", "--filter", "label=ossr.service="+strconv.FormatInt(s.ID, 10)); err == nil {
-		for _, id := range strings.Fields(out) {
-			name, _ := docker(ctx, "inspect", "-f", "{{.Name}}", id)
-			a.removeContainer(ctx, strings.TrimPrefix(name, "/"))
-		}
-	}
-	if s.IsDatabase() {
-		docker(ctx, "volume", "rm", dbVolume(s))
-	}
-	for _, q := range []string{
-		`DELETE FROM services WHERE id = ?`, `DELETE FROM env WHERE service_id = ?`,
-		`DELETE FROM deployments WHERE service_id = ?`, `DELETE FROM metrics WHERE target = CAST(? AS TEXT)`,
-		`DELETE FROM log_lines WHERE service_id = ?`,
-	} {
-		a.db.Exec(q, s.ID)
-	}
-	a.reloadProxy(ctx)
+	a.deleteService(r.Context(), s)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -521,7 +582,7 @@ func (a *App) handleGetEnv(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// A read-only token watches; it never sees secrets. Full tokens and the dashboard see values.
-	if a.readOnlyToken(r) {
+	if a.readOnly(r) {
 		vars = maskSecrets(vars)
 	}
 	writeJSON(w, vars)
@@ -859,7 +920,7 @@ func (a *App) handleBackups(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := a.db.Query(`SELECT id, file, size, status, created FROM backups WHERE service_id = ? ORDER BY id DESC`, s.ID)
+	rows, err := a.db.Query(`SELECT id, file, size, status, created, note, offsite FROM backups WHERE service_id = ? ORDER BY id DESC`, s.ID)
 	if err != nil {
 		serverError(w, a, err)
 		return
@@ -871,11 +932,13 @@ func (a *App) handleBackups(w http.ResponseWriter, r *http.Request) {
 		Size    int64  `json:"size"`
 		Status  string `json:"status"`
 		Created int64  `json:"created"`
+		Note    string `json:"note"`
+		Offsite string `json:"offsite"` // '' (not copied), ok, or the upload error
 	}
 	out := []bv{}
 	for rows.Next() {
 		var b bv
-		rows.Scan(&b.ID, &b.File, &b.Size, &b.Status, &b.Created)
+		rows.Scan(&b.ID, &b.File, &b.Size, &b.Status, &b.Created, &b.Note, &b.Offsite)
 		out = append(out, b)
 	}
 	writeJSON(w, out)
@@ -888,15 +951,35 @@ func (a *App) handleCreateBackup(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
-	if _, err := a.backup(ctx, s); err != nil {
+	if _, err := a.backup(ctx, s, "manual"); err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// POST /api/services/{id}/backups/{backup}/restore
+func (a *App) handleRestoreBackup(w http.ResponseWriter, r *http.Request) {
+	s, ok := a.serviceFromPath(w, r)
+	if !ok {
+		return
+	}
+	bid, err := strconv.ParseInt(r.PathValue("backup"), 10, 64)
+	if err != nil {
+		httpError(w, http.StatusNotFound, "not found")
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 60*time.Minute)
+	defer cancel()
+	if err := a.restore(ctx, s, bid); err != nil {
+		httpError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, map[string]string{"status": "restored", "note": "the data from before the restore was backed up first"})
+}
+
 func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
-	if a.readOnlyToken(r) { // a dump holds every row and password hash: not for a watch-only token
+	if a.readOnly(r) { // a dump holds every row and password hash: not for a watch-only token
 		httpError(w, http.StatusForbidden, "downloading a backup needs a full-access token")
 		return
 	}
@@ -906,8 +989,14 @@ func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var file string
-	if err := a.db.QueryRow(`SELECT file FROM backups WHERE id = ? AND status = 'ok'`, id).Scan(&file); err != nil {
+	var serviceID int64
+	if err := a.db.QueryRow(`SELECT file, service_id FROM backups WHERE id = ? AND status = 'ok'`, id).Scan(&file, &serviceID); err != nil {
 		httpError(w, http.StatusNotFound, "not found")
+		return
+	}
+	// The panel's own backup holds the key to every secret: only an admin's browser gets it.
+	if _, isToken := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); serviceID == 0 && (isToken || a.userRole(uidFrom(r)) != roleAdmin) {
+		httpError(w, http.StatusForbidden, "only an admin can download the panel backup, from the dashboard")
 		return
 	}
 	name := filepath.Base(file)
@@ -917,8 +1006,9 @@ func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 
 // ---- settings ----
 
-var plainSettings = []string{"base_domain", "panel_domain", "acme_email", "smtp_host", "smtp_port", "smtp_user", "alert_from", "alert_to", "daily_report", "ai_url", "ai_model"}
-var secretSettings = []string{"smtp_pass", "webhook_url", "ai_key"}
+var plainSettings = []string{"base_domain", "panel_domain", "acme_email", "smtp_host", "smtp_port", "smtp_user", "alert_from", "alert_to", "daily_report", "ai_url", "ai_model",
+	"s3_endpoint", "s3_region", "s3_bucket", "s3_prefix", "s3_access_key", "telegram_chat", "status_page", "status_title"}
+var secretSettings = []string{"smtp_pass", "webhook_url", "ai_key", "s3_secret", "telegram_token", "slack_webhook", "discord_webhook"}
 
 func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{}
@@ -964,6 +1054,51 @@ func (a *App) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 				httpError(w, http.StatusBadRequest, "invalid webhook URL")
 				return
 			}
+		case "telegram_token":
+			if v != "" && !telegramTokenRe.MatchString(v) {
+				httpError(w, http.StatusBadRequest, "Telegram bot token looks like 123456789:ABC… (from @BotFather)")
+				return
+			}
+		case "telegram_chat":
+			if v != "" && !telegramChatRe.MatchString(v) {
+				httpError(w, http.StatusBadRequest, "Telegram chat is a number like -1001234567890, or @channelname")
+				return
+			}
+		case "slack_webhook":
+			if v != "" && !validSlackWebhook(v) {
+				httpError(w, http.StatusBadRequest, "Slack webhook must start with https://hooks.slack.com/services/")
+				return
+			}
+		case "discord_webhook":
+			if v != "" && !validDiscordWebhook(v) {
+				httpError(w, http.StatusBadRequest, "Discord webhook must start with https://discord.com/api/webhooks/")
+				return
+			}
+		case "status_page":
+			if v != "" && v != "on" {
+				httpError(w, http.StatusBadRequest, "status_page is on or empty")
+				return
+			}
+		case "status_title":
+			if len(v) > 80 || strings.ContainsFunc(v, unicode.IsControl) {
+				httpError(w, http.StatusBadRequest, "status page title is one line, at most 80 characters")
+				return
+			}
+		case "s3_endpoint":
+			if v != "" && !validS3Endpoint(v) {
+				httpError(w, http.StatusBadRequest, "storage endpoint must be an https URL with no path, e.g. https://<account>.r2.cloudflarestorage.com")
+				return
+			}
+		case "s3_bucket":
+			if v != "" && !bucketRe.MatchString(v) {
+				httpError(w, http.StatusBadRequest, "invalid bucket name")
+				return
+			}
+		case "s3_region", "s3_prefix", "s3_access_key":
+			if strings.ContainsAny(v, " \t\n\\?#") || len(v) > 200 {
+				httpError(w, http.StatusBadRequest, "invalid "+strings.ReplaceAll(k, "_", " "))
+				return
+			}
 		case "ai_url":
 			if v != "" && !validAIURL(v) {
 				httpError(w, http.StatusBadRequest, "AI endpoint must be an http(s) URL, e.g. http://host.docker.internal:11434/v1")
@@ -991,20 +1126,23 @@ func (a *App) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleTestAlert(w http.ResponseWriter, r *http.Request) {
-	if a.setting("smtp_host") == "" && a.setting("webhook_url") == "" {
-		httpError(w, http.StatusBadRequest, "add email or a webhook first")
-		return
-	}
 	msg := "Test alert from OSS Railway"
-	if err := a.sendEmail("[OSS Railway] "+msg, msg+". Alerts are working."); err != nil {
-		httpError(w, http.StatusBadGateway, "email failed: "+firstLine(err.Error()))
+	results := a.sendAll("[OSS Railway] "+msg, msg+". Alerts are working.")
+	if len(results) == 0 {
+		httpError(w, http.StatusBadRequest, "add a channel first")
 		return
 	}
-	if err := a.sendWebhook(msg); err != nil {
-		httpError(w, http.StatusBadGateway, "webhook failed: "+firstLine(err.Error()))
+	var failed []string
+	for _, res := range results {
+		if res.Err != "" {
+			failed = append(failed, res.Channel+": "+res.Err)
+		}
+	}
+	if len(failed) > 0 {
+		httpError(w, http.StatusBadGateway, strings.Join(failed, "; "))
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	writeJSON(w, results)
 }
 
 func (a *App) handleTestReport(w http.ResponseWriter, r *http.Request) {

@@ -79,8 +79,8 @@ func (a *App) handleGitHubManifest(w http.ResponseWriter, r *http.Request) {
 			"url":    base + "/api/github/webhook",
 			"active": !isLocalHost(r.Host), // GitHub cannot reach localhost
 		},
-		"default_permissions": map[string]string{"contents": "read", "metadata": "read"},
-		"default_events":      []string{"push"},
+		"default_permissions": map[string]string{"contents": "read", "metadata": "read", "pull_requests": "read"},
+		"default_events":      []string{"push", "pull_request"},
 	}
 	b, _ := json.Marshal(manifest)
 	target := "https://github.com/settings/apps/new"
@@ -341,7 +341,17 @@ func (a *App) handleGitHubWebhook(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusUnauthorized, "bad signature")
 		return
 	}
-	if r.Header.Get("X-GitHub-Event") != "push" {
+	switch r.Header.Get("X-GitHub-Event") {
+	case "push":
+	case "pull_request":
+		var ev pullRequestEvent
+		if json.Unmarshal(body, &ev) != nil || ev.Number <= 0 {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		writeJSON(w, map[string]int{"changed": a.handlePullRequest(ev)})
+		return
+	default:
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

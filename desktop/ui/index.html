@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>OSS Railway</title>
   <link rel="stylesheet" href="app.css" />
+  <script src="theme.js"></script>
 </head>
 <body>
   <aside class="side">
@@ -15,6 +16,11 @@
     <nav id="servers" aria-label="Servers"></nav>
     <button id="add" class="ghost">+ Add server</button>
     <button id="settings" class="ghost">AI settings</button>
+    <div class="theme" role="group" aria-label="Theme">
+      <button value="system" aria-pressed="false">System</button>
+      <button value="light" aria-pressed="false">Light</button>
+      <button value="dark" aria-pressed="false">Dark</button>
+    </div>
   </aside>
   <main id="main"></main>
 

@@ -86,6 +86,96 @@ export function AISettings() {
   )
 }
 
+// Off-site copies: every backup is also uploaded to S3-compatible storage (R2, S3, B2, SeaweedFS).
+export function OffsiteBackups() {
+  const [s, setS] = useState<Settings | null>(null)
+  const [secret, setSecret] = useState('')
+  const [status, setStatus] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    api<Settings>('/settings').then(setS, (e) => setError(e.message))
+  }, [])
+  if (!s) return null
+  const str = (k: string) => String(s[k] ?? '')
+  const bind = (k: string) => ({ value: str(k), onChange: (e: React.ChangeEvent<HTMLInputElement>) => setS({ ...s, [k]: e.target.value }) })
+
+  async function save(test: boolean) {
+    setError('')
+    setStatus('')
+    setBusy(true)
+    try {
+      const body: Record<string, string> = {}
+      for (const k of ['s3_endpoint', 's3_region', 's3_bucket', 's3_prefix', 's3_access_key']) body[k] = str(k)
+      if (secret) body.s3_secret = secret
+      setS(await api<Settings>('/settings', { method: 'PUT', body }))
+      setSecret('')
+      if (test) {
+        await api('/settings/test-s3', { method: 'POST' })
+        setStatus('Connected: a test file was written and deleted')
+      } else setStatus('Saved')
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form
+      className="card panel stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        save(true)
+      }}
+    >
+      <div className="spread">
+        <h2>Off-site backups</h2>
+        <span className="row muted" style={{ fontSize: 13 }}>
+          <span className={`dot ${s.s3_secret_set && str('s3_bucket') ? 'ok' : ''}`} />
+          {s.s3_secret_set && str('s3_bucket') ? 'On' : 'Off'}
+        </span>
+      </div>
+      <p className="muted" style={{ fontSize: 13 }}>
+        Every backup is also copied to S3-compatible storage, so a lost server does not take its backups with it.
+      </p>
+      <label>
+        Endpoint <input {...bind('s3_endpoint')} placeholder="https://<account>.r2.cloudflarestorage.com" />
+      </label>
+      <div className="two">
+        <label>
+          Bucket <input {...bind('s3_bucket')} placeholder="my-backups" />
+        </label>
+        <label>
+          Folder <input {...bind('s3_prefix')} placeholder="oss-railway" />
+        </label>
+      </div>
+      <div className="two">
+        <label>
+          Access key <input {...bind('s3_access_key')} autoComplete="off" />
+        </label>
+        <label>
+          Secret key <input type="password" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={s.s3_secret_set ? '••••••••' : ''} autoComplete="off" />
+        </label>
+      </div>
+      <label>
+        Region <input {...bind('s3_region')} placeholder="auto for R2, or us-east-1" />
+      </label>
+      {error && <p className="error">{error}</p>}
+      {status && <p style={{ color: 'var(--accent)', fontSize: 13 }}>{status}</p>}
+      <div className="row">
+        <button className="primary" disabled={busy}>
+          {busy ? 'Testing…' : 'Save and test'}
+        </button>
+        <button type="button" disabled={busy} onClick={() => save(false)}>
+          Save
+        </button>
+      </div>
+    </form>
+  )
+}
+
 interface Tunnel {
   running: boolean
   mode: string

@@ -166,7 +166,7 @@ func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, sc
 		return nil, errors.New("invalid arguments")
 	}
 	var s *Service
-	if name != "create_service" && (requiresName(mcpTools[i]) || args.Name != "") {
+	if name != "create_service" && name != "create_from_template" && (requiresName(mcpTools[i]) || args.Name != "") {
 		var err error
 		if s, err = a.serviceByName(strings.ToLower(strings.TrimSpace(args.Name))); err != nil {
 			return nil, errors.New("no service named " + strconv.Quote(args.Name) + "; call list_services")

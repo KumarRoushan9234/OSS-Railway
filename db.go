@@ -142,7 +142,7 @@ func openDB(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer, avoids "database is locked"
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + cronSchema + uptimeSchema + teamSchema); err != nil {
 		return nil, err
 	}
 	// Columns added after v0.1. SQLite has no ADD COLUMN IF NOT EXISTS, so "duplicate column" is expected.
@@ -156,11 +156,27 @@ func openDB(path string) (*sql.DB, error) {
 		"users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0",    // last accepted time step (no replays)
 		"api_tokens ADD COLUMN expires INTEGER NOT NULL DEFAULT 0", // unix time; 0 = never
 		"users ADD COLUMN webauthn_id TEXT NOT NULL DEFAULT ''",    // random passkey user handle
+		"services ADD COLUMN volume TEXT NOT NULL DEFAULT ''",      // app's persistent folder, e.g. /data; '' = none
+		"backups ADD COLUMN offsite TEXT NOT NULL DEFAULT ''",      // '' | ok | the S3/R2 upload error
+		"backups ADD COLUMN note TEXT NOT NULL DEFAULT ''",         // why it was taken: daily, manual, before restore
+		"services ADD COLUMN notify TEXT NOT NULL DEFAULT ''",      // alert rule: '' all, failures, off
+		"services ADD COLUMN check_path TEXT NOT NULL DEFAULT ''",  // uptime check path, e.g. /health; '' = off
+		"users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'",      // admin | member | viewer; the first account is admin
+		"api_tokens ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0", // the account whose rights the token has
+		"services ADD COLUMN previews INTEGER NOT NULL DEFAULT 0",  // deploy each pull request as its own service
+		"services ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0", // a pull request preview's service
+		"services ADD COLUMN pr INTEGER NOT NULL DEFAULT 0",        // a preview's pull request number
 	} {
 		if _, err := db.Exec("ALTER TABLE " + col); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return nil, err
 		}
 	}
+	// Tokens from before team accounts belonged to the only account there was.
+	db.Exec(`UPDATE api_tokens SET user_id = (SELECT MIN(id) FROM users) WHERE user_id = 0`)
+	// A run that was going when the panel stopped will never finish.
+	db.Exec(`UPDATE cron_runs SET status = 'failed', finished = ?, output = output || '
+(the panel restarted during this run)' WHERE status = 'running'`, time.Now().Unix())
+	db.Exec(`UPDATE cron_jobs SET last_status = 'failed' WHERE last_status = 'running'`)
 	return db, nil
 }
 
@@ -219,17 +235,23 @@ type Service struct {
 	AutoDeploy bool    `json:"autodeploy"`
 	CPU        float64 `json:"cpu"`
 	Memory     int     `json:"memory"`
+	Volume     string  `json:"volume"`
+	Notify     string  `json:"notify"`
+	CheckPath  string  `json:"check_path"`
+	Previews   bool    `json:"previews"`
+	ParentID   int64   `json:"parent_id"` // set on a pull request preview
+	PR         int     `json:"pr"`
 	X          float64 `json:"x"`
 	Y          float64 `json:"y"`
 	Container  string  `json:"-"`
 	Created    int64   `json:"created"`
 }
 
-const serviceCols = `id, name, source, repo, branch, image, root_dir, port, domain, autodeploy, cpu, memory, x, y, container, created`
+const serviceCols = `id, name, source, repo, branch, image, root_dir, port, domain, autodeploy, cpu, memory, volume, notify, check_path, previews, parent_id, pr, x, y, container, created`
 
 func scanService(row interface{ Scan(...any) error }) (*Service, error) {
 	s := &Service{}
-	err := row.Scan(&s.ID, &s.Name, &s.Source, &s.Repo, &s.Branch, &s.Image, &s.RootDir, &s.Port, &s.Domain, &s.AutoDeploy, &s.CPU, &s.Memory, &s.X, &s.Y, &s.Container, &s.Created)
+	err := row.Scan(&s.ID, &s.Name, &s.Source, &s.Repo, &s.Branch, &s.Image, &s.RootDir, &s.Port, &s.Domain, &s.AutoDeploy, &s.CPU, &s.Memory, &s.Volume, &s.Notify, &s.CheckPath, &s.Previews, &s.ParentID, &s.PR, &s.X, &s.Y, &s.Container, &s.Created)
 	return s, err
 }
 

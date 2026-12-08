@@ -37,14 +37,21 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **Databases in one click**: Postgres, MySQL, Redis, MongoDB, linked to apps by dragging a line or with `${{db.DATABASE_URL}}`
 - **Automatic HTTPS** through Caddy, with a free `name.<ip>.sslip.io` address until you add your own domain
 - **Safe deploys**: health-checked switchover, one-click rollback
+- **Docker Compose import**: paste a `docker-compose.yml`; image services, ports, variables, volumes and start order come across, and services reach each other by their Compose names
+- **Pull request previews**: each pull request on a GitHub service gets its own copy at its own address, rebuilt on every push and removed when the pull request closes (forks are never built)
+- **Team accounts**: invite people with a one-time link as admin, member (deploys and edits) or viewer (read-only)
 - **Canvas dashboard**: services as cards you drag around, side panels, `Ctrl+K` search, themes
 - **Adopt what's already running**: containers that were on the server before (plain `docker run` or a whole Compose project) show on the canvas; one click adopts them for logs, metrics, crash alerts, restart/stop/start and CPU/memory limits, without rebuilding or changing them
 - **Server view**: the system (OS, kernel, CPU model, memory, swap, disk, uptime, load, Docker, Caddy, Railpack and panel versions), every listening port with its process and container, every container on the machine (even ones you started by hand), volumes and disk use
 - **CPU and memory limits** per service, applied live, with suggestions from real usage and a warning when limits add up to more than the server has
 - **Logs and metrics**: live build and runtime logs, searchable for 7 days; CPU, memory, network and disk per service
-- **Alerts** by email, Slack or Discord for crashes, out-of-memory kills, failed deploys, failed backups, full disks; a daily report; daily Postgres and MySQL backups
+- **Alerts** by email, Telegram, Slack, Discord or any webhook for crashes, out-of-memory kills, failed deploys, backups and cron jobs, apps going down, full disks; per service: all, failures only, or off; a daily report
+- **Uptime checks and a status page**: each app's public address checked every minute, 30 days of history, and an optional public `/status` page
+- **Backups you can restore**: Postgres, MySQL, Redis, MongoDB and app volumes, daily or on demand, restored in one click, copied to S3 or Cloudflare R2
+- **Cron jobs, volumes and templates**: scheduled commands in your app's image, persistent folders, and one-click n8n, Uptime Kuma, Umami, Ghost, Vaultwarden and Gitea
+- **Updates from the dashboard**: the panel checks for new releases, updates in one click and goes back to the old version if the new one does not start; it backs up its own data daily
 - **Sign-in security**: two-factor with any authenticator app, recovery codes, an emailed link if you lose your phone, passkeys, password change, audit log of every change
-- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 22 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables and limits, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
+- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 35 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables, limits, volumes, cron jobs, uptime checks and alert rules, restore backups, create apps from templates, import Compose files, turn on pull request previews, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
 - **AI log analysis**: "Explain with AI" on failed deploys, using Ollama on your own machine or any OpenAI-compatible API
 - **Remote access** through a Cloudflare Tunnel: no public IP or open ports needed
 - **Desktop app** (Windows, Linux) to manage many servers from your computer
@@ -62,9 +69,21 @@ Everything stays on your server: one Go binary, one SQLite file, no telemetry.
 | Desktop app | Works; installers are unsigned |
 | One-line install, HTTPS with Let's Encrypt, update by re-running | Working: tested on one Azure Ubuntu 24.04 VM, running beside other services |
 | Other Linux distros, ARM servers, 1 GB servers | **Not tested yet** |
-| Slack and Discord messages, MCP from a real Claude app | **Not tested yet** |
+| Telegram, Slack and Discord messages, MCP from a real Claude app, the one-click panel update | **Not tested yet** |
 
 Full list: [docs/ROADMAP.md](docs/ROADMAP.md).
+
+## Restore the panel
+
+Server → Panel backups → Download gives a `.tar.gz` with the panel's database and its key. On a new server, install OSS Railway, then:
+
+```bash
+docker stop ossr-panel
+docker run --rm -v ossr-data:/data -v "$PWD":/b alpine sh -c 'rm -f /data/ossr.db-wal /data/ossr.db-shm && tar xzf /b/panel-*.tar.gz -C /data'
+docker start ossr-panel
+```
+
+Your account, services, variables and settings come back. Then deploy each service, and load each database's data from its own backup.
 
 ## Security
 

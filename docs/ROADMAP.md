@@ -1,6 +1,6 @@
 # Roadmap
 
-Status as of 2026-11-27. "Local" means tested on Docker Desktop on Windows. "VM" means tested on one real Azure Ubuntu 24.04 VM (4 cores, 16 GB) that was already running other services.
+Status as of 2026-12-07. "Local" means tested on Docker Desktop on Windows. "VM" means tested on one real Azure Ubuntu 24.04 VM (4 cores, 16 GB) that was already running other services.
 
 ## Built
 
@@ -18,25 +18,32 @@ Status as of 2026-11-27. "Local" means tested on Docker Desktop on Windows. "VM"
 | Adopt existing containers | Shows every container not created by the panel on the canvas (grouped by Compose project); adopt one or a whole project for logs, metrics, crash alerts, restart/stop/start and live limits; never rebuilt, recreated or re-routed; "stop managing" hands it back | local: 25 checks incl. a real crash and stop-managing; your `runner-stream` containers were listed but not touched |
 | Server view | Every listening port (container), every container incl. external, volumes, disk | **VM**: shows the VM's own services as external; process names blank under AppArmor |
 | Resources | CPU/memory limits applied live; usage + suggested limits; allocation split across services with overcommit warnings | **VM**: 0.5 CPU / 256 MB applied to a running container |
-| Alerts | Crash, crash loop, OOM, deploy failed, disk, memory; email + Slack/Discord webhook | email through a local SMTP server; webhook payload by test, not a real Slack/Discord |
-| Backups / reports | Daily Postgres/MySQL backups (keep 7), daily report email | local |
+| Alerts | Crash, crash loop, OOM, deploy/backup/cron failed, down/up, disk, memory; email, Telegram, Slack, Discord and any webhook; per service: all, failures only, or off | email through a local SMTP server; Telegram/Slack/Discord payloads against fake servers in tests, not yet real ones |
+| Uptime / status page | Per-app check path, every minute through Caddy and HTTPS; down after 2 failures, up on recovery; 24 h / 7 d / 30 d and 30 daily bars; optional public `/status` page (names only) | tests with a fake app; dashboard and status page checked locally at 375–1920 px |
+| Backups / reports | Daily backups of Postgres, MySQL, Redis, MongoDB and app volumes (keep 7), restore from the dashboard (backs up first), S3/R2 off-site copies, daily report email | **VM**: backup and restore of all four databases and a volume, copy to an S3-compatible server |
+| Panel upkeep | Newest-release check, one-click update that rolls back if the new version does not start, daily panel backup (database + key, keep 7) | release check against the real GitHub API and panel backup locally; the update itself not yet run on a server |
+| Compose import | Paste a `docker-compose.yml`: image services with ports, variables, first volume, dependencies (deployed in order) and network aliases; build-only services, bind mounts and `${VAR}` images are listed as skipped or noted | tests and the dashboard locally; not yet deployed on a server |
+| Team accounts | Admin, member, viewer; one-time invite links (7 days); viewers read-only in the dashboard and their tokens forced read-only; settings, server upkeep and audit admin-only; at least one admin kept | tests and the dashboard locally (admin and viewer) |
+| PR previews | Per GitHub service: `<name>-pr-<n>` built from the pull request's branch with the service's variables, rebuilt on push, deleted on close; forks skipped; at most 5 per service | tests with signed fake webhooks; not yet with a real pull request. Existing GitHub Apps need the Pull request event and read access turned on |
+| Volumes, cron, templates | Persistent app folders; cron jobs in the app's image with history and failure alerts; one-click n8n, Uptime Kuma, Umami, Ghost, Vaultwarden, Gitea | **VM**: cron runs and failure alerts; templates by tests |
 | Sign-in security | bcrypt password, rate limits, CSRF header, TOTP 2FA, 10 recovery codes, emailed one-time link, passkeys, change password, sign out other browsers, audit log | local; passkeys by a software-authenticator test, not yet with a real device |
-| API / AI agents | API tokens (read/full, expiry), MCP endpoint `/api/mcp` with 22 tools (read, system info, deploy, restart, stop/start, rollback, variables, limits, adopt, backups; no delete) and a stdio bridge `npx oss-railway mcp` for Claude Desktop | curl and tests; not yet from a real Claude client |
+| API / AI agents | API tokens (read/full, expiry), MCP endpoint `/api/mcp` with 35 tools (read, system info, deploy, restart, stop/start, rollback, variables, limits, adopt, backups and restore, volumes, cron, templates, uptime, alert rules, Compose import, previews, panel version; no delete) and a stdio bridge `npx oss-railway mcp` for Claude Desktop | curl and tests; not yet from a real Claude client |
 | AI analysis | Any OpenAI-compatible endpoint explains failed deploys and logs (Ollama by default) | local Ollama `qwen2.5:7b` |
 | Remote access | Cloudflare quick tunnel, or your own tunnel token | quick tunnel, end to end |
-| Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard | builds and unit tests on Windows; Linux builds in CI. No macOS build |
-| Dashboard | Canvas with drag and link, side panels, Ctrl+K, themes, 375–1920 px | local |
+| Desktop app | Tauri app: many servers, tokens in the OS keychain, status, logs, deploy/restart, analysis with local Ollama, opens each dashboard, system info, System/Light/Dark theme | builds and unit tests on Windows; Linux builds in CI. No macOS build |
+| Dashboard | Canvas with drag and link, side panels, Ctrl+K, System/Light/Dark themes, accent colours, Instrument Sans + JetBrains Mono (bundled Google Fonts), 375–1920 px | local |
 | CI / releases | Checks on every push; every push to main releases binaries, image, desktop installers, npm | not run yet (first push pending) |
 | Website | `site/` on GitHub Pages: features and docs | local preview |
 
 ## Still to do
 
 1. **More real-server runs**: done once on Azure Ubuntu 24.04 (install, HTTPS, update, image deploy, Railpack build, crash restart, MCP, 2FA). Still to do: Debian/RHEL, ARM, a 1 GB server, a custom domain, and surviving a host reboot.
-2. **Real notifications**: send to a real Slack and Discord webhook; a real SMTP provider (Resend, SES).
+2. **Real notifications**: send to a real Telegram bot, Slack and Discord webhook; a real SMTP provider (Resend, SES).
 3. **Passkeys on real devices**: Windows Hello, iPhone, a security key (needs HTTPS and a hostname).
 4. **MCP from Claude**: connect Claude Code / Claude Desktop with a token and run the tools.
 5. **Desktop app polish**: signed installers (Windows code signing), auto-update, tray icon with alerts.
-6. **More**: restore a backup from the UI, Redis/Mongo backups and S3 upload, `docker-compose.yml` import, replicas, cron jobs, per-service alert rules, team accounts, multiple servers in one panel.
+6. **More**: replicas, multiple servers in one panel, Compose services that need a build.
+7. **Restore the panel from its backup in the dashboard**: today it is manual (see README).
 
 ## Known limits
 

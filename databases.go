@@ -2,12 +2,9 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"strconv"
 	"time"
 )
@@ -120,76 +117,6 @@ func firstURLKey(source string) string {
 		return "MONGO_URL"
 	}
 	return "DATABASE_URL"
-}
-
-// backup dumps a database into <data>/backups. Postgres and MySQL only for now.
-func (a *App) backup(ctx context.Context, s *Service) (int64, error) {
-	var args []string
-	ext := ".sql"
-	switch s.Source {
-	case "postgres":
-		args = []string{"exec", dbContainer(s), "pg_dump", "-U", "postgres", "-Fc", "app"}
-		ext = ".dump"
-	case "mysql":
-		args = []string{"exec", dbContainer(s), "sh", "-c", `exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --single-transaction --all-databases`}
-	default:
-		return 0, errors.New("backups are supported for Postgres and MySQL")
-	}
-	file := fmt.Sprintf("%s-%s%s", s.Name, time.Now().UTC().Format("20060102-150405"), ext)
-	path := filepath.Join(a.cfg.DataDir, "backups", file)
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
-	if err != nil {
-		return 0, err
-	}
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Stdout = f
-	errOut := &limitedBuffer{max: 4096}
-	cmd.Stderr = errOut
-	runErr := cmd.Run()
-	f.Close()
-	status, size := "ok", int64(0)
-	if st, err := os.Stat(path); err == nil {
-		size = st.Size()
-	}
-	if runErr != nil || size == 0 {
-		status = "failed"
-		os.Remove(path)
-	}
-	res, err := a.db.Exec(`INSERT INTO backups(service_id, file, size, status, created) VALUES(?, ?, ?, ?, ?)`, s.ID, file, size, status, now())
-	if err != nil {
-		return 0, err
-	}
-	id, _ := res.LastInsertId()
-	if status == "failed" {
-		msg := fmt.Sprintf("Backup of %s failed: %s", s.Name, firstLine(errOut.String()))
-		a.notify("backup_failed", s.ID, msg)
-		return id, errors.New(msg)
-	}
-	a.pruneBackups(s.ID, 7)
-	return id, nil
-}
-
-func (a *App) pruneBackups(serviceID int64, keep int) {
-	rows, err := a.db.Query(`SELECT id, file FROM backups WHERE service_id = ? ORDER BY id DESC LIMIT -1 OFFSET ?`, serviceID, keep)
-	if err != nil {
-		return
-	}
-	type old struct {
-		id   int64
-		file string
-	}
-	var olds []old
-	for rows.Next() {
-		var o old
-		if rows.Scan(&o.id, &o.file) == nil {
-			olds = append(olds, o)
-		}
-	}
-	rows.Close()
-	for _, o := range olds {
-		os.Remove(filepath.Join(a.cfg.DataDir, "backups", filepath.Base(o.file)))
-		a.db.Exec(`DELETE FROM backups WHERE id = ?`, o.id)
-	}
 }
 
 type limitedBuffer struct {

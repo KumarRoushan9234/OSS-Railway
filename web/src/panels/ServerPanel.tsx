@@ -1,4 +1,5 @@
-import { api, bytes, type External } from '../api'
+import { useState } from 'react'
+import { ago, api, bytes, type External, type PanelInfo } from '../api'
 import { go, usePoll } from '../hooks'
 import { Icon } from '../components/ui'
 
@@ -147,13 +148,13 @@ function since(seconds: number): string {
 
 // What the machine is and what runs on it. Empty values are left out rather than shown as blanks.
 function SystemView({ s }: { s: SystemInfo }) {
-  const facts: [string, string][] = [
+  const all: [string, string][] = [
     ['Host', s.hostname],
     ['OS', s.os],
     ['Kernel', s.kernel && `${s.kernel} · ${s.arch}`],
     ['CPU', s.cpus ? `${s.cpus} cores${s.cpu_model ? ' · ' + s.cpu_model : ''}` : ''],
     ['Memory', s.memory ? bytes(s.memory) : ''],
-    ['Swap', s.swap ? `${bytes(s.swap_used)} / ${bytes(s.swap)}` : 'none'],
+    ['Swap', s.swap ? `${bytes(s.swap_used)} / ${bytes(s.swap)}` : s.memory ? 'none' : ''], // 'none' only when memory was read
     ['Disk', s.disk ? `${bytes(s.disk_used)} / ${bytes(s.disk)}` : ''],
     ['Uptime', s.uptime ? since(s.uptime) : ''],
     ['Load', s.uptime ? s.load.map((n) => n.toFixed(2)).join('  ') : ''],
@@ -166,25 +167,25 @@ function SystemView({ s }: { s: SystemInfo }) {
     ['Panel domain', s.panel_domain],
     ['App domain', s.base_domain],
   ]
+  const facts = all.filter(([, v]) => v)
+  if (facts.length === 0) return null
   return (
     <section className="card panel stack">
       <h2>System</h2>
       <dl className="facts">
-        {facts
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd>{v}</dd>
-            </div>
-          ))}
+        {facts.map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
       </dl>
     </section>
   )
 }
 
 // Everything on the machine: listening ports, every container (deployed here or not), volumes.
-export function ServerPanel({ onAdopt }: { onAdopt: (c: External) => void }) {
+export function ServerPanel({ admin, onAdopt }: { admin: boolean; onAdopt: (c: External) => void }) {
   const [info] = usePoll(() => api<ServerInfo>('/server'), 10000)
   const [system] = usePoll(() => api<SystemInfo>('/system'), 60000)
 
@@ -213,6 +214,8 @@ export function ServerPanel({ onAdopt }: { onAdopt: (c: External) => void }) {
               <Meter label="Memory" used={info.host.mem} total={info.host.mem_total} format={bytes} />
               <Meter label="Disk" used={info.host.disk} total={info.host.disk_total} format={bytes} />
             </section>
+
+            {admin && <PanelView />}
 
             {system && <SystemView s={system} />}
 
@@ -324,5 +327,124 @@ export function ServerPanel({ onAdopt }: { onAdopt: (c: External) => void }) {
         )}
       </div>
     </aside>
+  )
+}
+
+// The panel itself: its version, one-click update, and backups of its own data.
+function PanelView() {
+  const [p, reload] = usePoll(() => api<PanelInfo>('/panel'), 60000)
+  const [busy, setBusy] = useState('')
+  const [error, setError] = useState('')
+
+  async function check() {
+    setBusy('check')
+    setError('')
+    try {
+      const r = await api<PanelInfo>('/panel?check=1')
+      if (r.check_error) setError(r.check_error)
+      reload()
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function backup() {
+    setBusy('backup')
+    setError('')
+    try {
+      await api('/panel/backups', { method: 'POST' })
+      reload()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function update(from: string, to: string) {
+    if (!confirm(`Update OSS Railway from ${from} to ${to}? The dashboard restarts, which takes about a minute. Apps keep running.`)) return
+    setBusy('update')
+    setError('')
+    try {
+      await api('/panel/update', { method: 'POST' })
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy('')
+      return
+    }
+    // The panel goes away while its container is replaced; wait until the new version answers.
+    const started = Date.now()
+    let wentAway = false
+    while (Date.now() - started < 4 * 60000) {
+      await new Promise((r) => setTimeout(r, 3000))
+      try {
+        const r = await api<PanelInfo>('/panel')
+        if (r.version === to) return location.reload()
+        if (wentAway && !r.updating) {
+          setError(`${to} did not start, so the panel went back to ${r.version}. Your data is unchanged.`)
+          break
+        }
+      } catch {
+        wentAway = true
+      }
+    }
+    if (Date.now() - started >= 4 * 60000) setError('The update is taking longer than expected. Reload this page in a minute.')
+    setBusy('')
+    reload()
+  }
+
+  if (!p) return null
+  const status =
+    busy === 'update'
+      ? 'Updating…'
+      : p.update_available
+        ? `v${p.latest} is available`
+        : !p.version
+          ? p.latest && `Newest release v${p.latest}`
+          : p.checked
+            ? `Up to date · checked ${ago(p.checked)}`
+            : ''
+  return (
+    <section className="card panel stack">
+      <div className="spread" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+        <span className="stack" style={{ gap: 2 }}>
+          <h2>OSS Railway{p.version && ' v' + p.version}</h2>
+          {status && (
+            <span className="muted" style={{ fontSize: 13 }}>
+              {status}
+            </span>
+          )}
+        </span>
+        {p.update_available ? (
+          <button className="primary" disabled={!!busy} onClick={() => update(p.version, p.latest)}>
+            {busy === 'update' ? 'Updating…' : `Update to v${p.latest}`}
+          </button>
+        ) : (
+          <button disabled={!!busy} onClick={check}>
+            {busy === 'check' ? 'Checking…' : 'Check for updates'}
+          </button>
+        )}
+      </div>
+      {error && <p className="error">{error}</p>}
+      <div className="spread">
+        <span className="muted">Panel backups</span>
+        <button disabled={!!busy} onClick={backup}>
+          {busy === 'backup' ? 'Backing up…' : 'Back up now'}
+        </button>
+      </div>
+      {p.backups.slice(0, 3).map((b) => (
+        <div key={b.id} className="spread" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+          <span className="stack ellipsis" style={{ gap: 2, flex: '1 1 200px' }}>
+            <span className="ellipsis">{new Date(b.created * 1000).toLocaleString()}</span>
+            <span className="muted" style={{ fontSize: 13 }}>
+              {[b.note, bytes(b.size), b.offsite === 'ok' ? 'copied off-site' : b.offsite ? 'off-site copy failed' : ''].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <a className="button" href={`/api/backups/${b.id}/download`}>
+            Download
+          </a>
+        </div>
+      ))}
+    </section>
   )
 }

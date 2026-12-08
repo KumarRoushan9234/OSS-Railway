@@ -161,9 +161,9 @@ func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]any{"user": nil, "needs_setup": !a.hasUsers()})
 		return
 	}
-	var email string
-	a.db.QueryRow(`SELECT email FROM users WHERE id = ?`, uid).Scan(&email)
-	writeJSON(w, map[string]any{"user": map[string]string{"email": email}, "needs_setup": false})
+	var email, role string
+	a.db.QueryRow(`SELECT email, role FROM users WHERE id = ?`, uid).Scan(&email, &role)
+	writeJSON(w, map[string]any{"user": map[string]string{"email": email, "role": role}, "needs_setup": false})
 }
 
 func (a *App) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
@@ -208,18 +208,24 @@ func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
 			next(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, uid)))
 			return
 		}
-		a.authSession(next)(w, r)
+		a.authSession(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && a.userRole(uidFrom(r)) == roleViewer {
+				httpError(w, http.StatusForbidden, "your account can only view")
+				return
+			}
+			next(w, r)
+		})(w, r)
 	}
 }
 
-// readOnlyToken reports whether the request is authenticated by a read-only API token.
-func (a *App) readOnlyToken(r *http.Request) bool {
-	bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !ok {
-		return false
+// readOnly reports whether the request may only look: a read-only token, or a viewer's session.
+// It never sees secret values or downloads backups.
+func (a *App) readOnly(r *http.Request) bool {
+	if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+		_, scope := a.tokenUser(bearer)
+		return scope != "full"
 	}
-	_, scope := a.tokenUser(bearer)
-	return scope != "full"
+	return a.userRole(a.userFromRequest(r)) == roleViewer
 }
 
 // authSession is for account and security settings: a browser session only, never a token.

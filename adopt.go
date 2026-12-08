@@ -91,7 +91,8 @@ func (a *App) handleExternal(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	list, err := a.externalContainers(ctx)
 	if err != nil {
-		serverError(w, a, err)
+		a.log.Warn("listing containers failed", "err", err)
+		httpError(w, http.StatusServiceUnavailable, "Docker is not responding on this server")
 		return
 	}
 	writeJSON(w, list)

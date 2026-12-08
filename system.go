@@ -52,7 +52,7 @@ func (a *App) handleSystem(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) systemInfo(ctx context.Context) systemInfo {
 	s := systemInfo{PublicIP: a.cfg.PublicIP, PanelDomain: a.setting("panel_domain"), BaseDomain: a.setting("base_domain")}
-	var info, panel, caddy, railpack string
+	var info, caddy, railpack string
 	var wg sync.WaitGroup
 	run := func(dst *string, name string, args ...string) {
 		wg.Add(1)
@@ -66,13 +66,12 @@ func (a *App) systemInfo(ctx context.Context) systemInfo {
 		}()
 	}
 	run(&info, "docker", "info", "--format", "{{json .}}")
-	run(&panel, "docker", "inspect", "-f", `{{index .Config.Labels "org.opencontainers.image.version"}}`, "ossr-panel")
 	run(&caddy, "docker", "exec", "ossr-caddy", "caddy", "version")
 	run(&railpack, "railpack", "--version")
+	s.Panel = panelVersion(ctx)
 	wg.Wait()
 
 	applyDockerInfo(&s, info)
-	s.Panel = strings.TrimSpace(panel)
 	s.Caddy = firstField(caddy)
 	s.Railpack = lastField(railpack)
 

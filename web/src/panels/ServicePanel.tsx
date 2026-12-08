@@ -1,8 +1,37 @@
 import { useEffect, useState } from 'react'
-import { ago, api, bytes, duration, formatEnv, parseEnv, sourceLabel, urlKey, type Deployment, type Point, type Service } from '../api'
+import { ago, api, bytes, duration, formatEnv, parseEnv, sourceLabel, urlKey, type Deployment, type Point, type Service, type Uptime } from '../api'
 import { go, useFlash, usePoll } from '../hooks'
 import { Icon, kindIcon, Logs, Sparkline } from '../components/ui'
 import { Explain, LogSearch } from '../components/LogSearch'
+
+interface CronJob {
+  id: number
+  name: string
+  schedule: string
+  command: string
+  enabled: boolean
+  last_run: number
+  last_status: string
+  next: number
+}
+
+interface CronRun {
+  id: number
+  started: number
+  finished: number
+  status: string
+  exit_code: number
+  output: string
+  trigger: string
+}
+
+function until(ts: number): string {
+  const s = ts - Date.now() / 1000
+  if (s < 60) return 'in under a minute'
+  if (s < 3600) return `in ${Math.round(s / 60)}m`
+  if (s < 86400) return `in ${Math.round(s / 3600)}h`
+  return `in ${Math.round(s / 86400)}d`
+}
 
 interface Backup {
   id: number
@@ -10,6 +39,8 @@ interface Backup {
   size: number
   status: string
   created: number
+  note: string
+  offsite: string
 }
 
 const active = ['queued', 'building', 'deploying']
@@ -21,9 +52,9 @@ export function ServicePanel({ service: s, services, tab, first, onChange }: { s
   const [deployments, reloadDeployments] = usePoll(() => api<Deployment[]>(`/services/${s.id}/deployments`), 4000, [s.id])
   const isDb = s.kind === 'database'
   const isExt = s.source === 'external'
-  const tabs = isExt ? ['logs', 'metrics', 'settings'] : ['deployments', 'logs', 'variables', 'metrics', ...(s.source === 'postgres' || s.source === 'mysql' ? ['backups'] : []), 'settings']
+  const tabs = isExt ? ['logs', 'metrics', 'settings'] : ['deployments', 'logs', 'variables', 'metrics', ...(isDb ? [] : ['cron']), ...(isDb || s.volume ? ['backups'] : []), 'settings']
   // An adopted container has no deployments: open on its logs.
-  if (isExt && (tab === 'deployments' || tab === 'variables' || tab === 'backups')) tab = 'logs'
+  if (isExt && (tab === 'deployments' || tab === 'variables' || tab === 'backups' || tab === 'cron')) tab = 'logs'
 
   // Open the log of a running deploy automatically.
   useEffect(() => {
@@ -152,6 +183,7 @@ export function ServicePanel({ service: s, services, tab, first, onChange }: { s
         {tab === 'variables' && <Variables s={s} services={services} first={first && deployments?.length === 0} onDeploy={deploy} onError={setError} onChange={onChange} />}
         {tab === 'metrics' && <Metrics s={s} />}
         {tab === 'backups' && <Backups s={s} onError={setError} />}
+        {tab === 'cron' && <Cron s={s} onError={setError} />}
         {tab === 'settings' && <Settings s={s} onError={setError} onChange={onChange} />}
       </div>
     </aside>
@@ -221,6 +253,7 @@ function Metrics({ s }: { s: Service }) {
   ]
   return (
     <div className="stack">
+      {s.check_path && <UptimeCard s={s} />}
       <div className="segmented" style={{ justifySelf: 'start' }}>
         {['1h', '24h', '7d'].map((r) => (
           <button key={r} className={range === r ? 'on' : undefined} onClick={() => setRange(r)}>
@@ -247,52 +280,202 @@ function Metrics({ s }: { s: Service }) {
   )
 }
 
+const pct = (v: number | null) => (v === null ? '–' : v === 100 ? '100%' : v.toFixed(2) + '%')
+
+function UptimeCard({ s }: { s: Service }) {
+  const [u] = usePoll(() => api<Uptime>(`/services/${s.id}/uptime`), 30000, [s.id, s.check_path])
+  if (!u) return null
+  const state = u.up === null ? 'Waiting for the first check' : u.up ? `Up · ${u.ms} ms` : `Down · ${u.error}`
+  return (
+    <div className="card chart stack" style={{ gap: 12 }}>
+      <div className="spread" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+        <span className="row" style={{ minWidth: 0 }}>
+          <span className={`dot ${u.up === null ? '' : u.up ? 'live' : 'failed'}`} />
+          <span className="ellipsis">{state}</span>
+        </span>
+        <span className="muted mono" style={{ fontSize: 13 }}>
+          24h {pct(u.day)} · 7d {pct(u.week)} · 30d {pct(u.month)}
+        </span>
+      </div>
+      <div className="bars" role="img" aria-label={`Uptime over 30 days: ${pct(u.month)}`}>
+        {u.days.map((d, i) => (
+          <span key={i} className={d < 0 ? '' : d >= 99.5 ? 'up' : d >= 90 ? 'partial' : 'down'} title={`${daysAgo(u.days.length - 1 - i)}: ${d < 0 ? 'no data' : pct(d)}`} />
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function daysAgo(n: number) {
+  if (n === 0) return 'Today'
+  return new Date(Date.now() - n * 86400000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+}
+
 function Backups({ s, onError }: { s: Service; onError: (e: string) => void }) {
-  const [backups, reload] = usePoll(() => api<Backup[]>(`/services/${s.id}/backups`), 30000, [s.id])
-  const [busy, setBusy] = useState(false)
+  const [backups, reload] = usePoll(() => api<Backup[]>(`/services/${s.id}/backups`), 15000, [s.id])
+  const [busy, setBusy] = useState('')
+  const [done, flash] = useFlash()
+
+  async function run(label: string, path: string) {
+    setBusy(label)
+    onError('')
+    try {
+      await api(path, { method: 'POST' })
+      if (label !== 'backup') flash('Restored. The data from before is kept as the newest backup.')
+      reload()
+    } catch (e) {
+      onError((e as Error).message)
+    } finally {
+      setBusy('')
+    }
+  }
+
   return (
     <div className="stack">
-      <div>
-        <button
-          className="primary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true)
-            onError('')
-            try {
-              await api(`/services/${s.id}/backups`, { method: 'POST' })
-              reload()
-            } catch (e) {
-              onError((e as Error).message)
-            } finally {
-              setBusy(false)
-            }
-          }}
-        >
-          {busy ? 'Backing up…' : 'Back up now'}
+      <div className="row">
+        <button className="primary" disabled={!!busy} onClick={() => run('backup', `/services/${s.id}/backups`)}>
+          {busy === 'backup' ? 'Backing up…' : 'Back up now'}
         </button>
+        {done && <span style={{ color: 'var(--accent)', fontSize: 13 }}>{done}</span>}
       </div>
       <div className="card list">
         {backups?.length === 0 && <p className="muted item">Daily backups run at 03:00.</p>}
         {backups?.map((b) => (
-          <div key={b.id} className="spread item">
-            <span className="row ellipsis">
-              <span className={`dot ${b.status === 'ok' ? 'ok' : 'failed'}`} />
-              <code className="ellipsis">{b.file}</code>
-            </span>
-            <span className="row">
-              <span className="faint hide-sm">
-                {bytes(b.size)} · {ago(b.created)}
+          <div key={b.id} className="spread item" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+            <span className="stack ellipsis" style={{ gap: 2, flex: '1 1 200px' }}>
+              <span className="row ellipsis">
+                <span className={`dot ${b.status === 'ok' ? 'ok' : 'failed'}`} />
+                <code className="ellipsis">{b.file}</code>
               </span>
-              {b.status === 'ok' && (
+              <span className="faint" style={{ fontSize: 12 }}>
+                {bytes(b.size)} · {ago(b.created)}
+                {b.note && ` · ${b.note}`}
+                {b.offsite === 'ok' && ' · copied off-site'}
+                {b.offsite && b.offsite !== 'ok' && (
+                  <span title={b.offsite} style={{ color: 'var(--danger)' }}>
+                    {' '}
+                    · off-site copy failed
+                  </span>
+                )}
+              </span>
+            </span>
+            {b.status === 'ok' && (
+              <span className="row">
                 <a className="button" href={`/api/backups/${b.id}/download`}>
                   Download
                 </a>
-              )}
-            </span>
+                <button
+                  disabled={!!busy}
+                  onClick={() => {
+                    if (confirm(`Replace the data of ${s.name} with ${b.file}? What is there now is backed up first.`)) run('restore-' + b.id, `/services/${s.id}/backups/${b.id}/restore`)
+                  }}
+                >
+                  {busy === 'restore-' + b.id ? 'Restoring…' : 'Restore'}
+                </button>
+              </span>
+            )}
           </div>
         ))}
       </div>
+    </div>
+  )
+}
+
+// Scheduled commands, each run in a fresh container of the app's live image.
+function Cron({ s, onError }: { s: Service; onError: (e: string) => void }) {
+  const [jobs, reload] = usePoll(() => api<CronJob[]>(`/services/${s.id}/cron`), 5000, [s.id])
+  const [form, setForm] = useState({ name: '', schedule: '', command: '' })
+  const [open, setOpen] = useState<number | null>(null)
+
+  async function act(fn: () => Promise<unknown>) {
+    onError('')
+    try {
+      await fn()
+      reload()
+    } catch (e) {
+      onError((e as Error).message)
+    }
+  }
+
+  return (
+    <div className="stack">
+      <form
+        className="card panel stack"
+        onSubmit={(e) => {
+          e.preventDefault()
+          act(async () => {
+            await api(`/services/${s.id}/cron`, { method: 'POST', body: form })
+            setForm({ name: '', schedule: '', command: '' })
+          })
+        }}
+      >
+        <div className="two">
+          <label>
+            Name <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="nightly-cleanup" required />
+          </label>
+          <label>
+            Schedule <input value={form.schedule} onChange={(e) => setForm({ ...form, schedule: e.target.value })} placeholder="0 3 * * *" required />
+          </label>
+        </div>
+        <label>
+          Command <input className="mono" value={form.command} onChange={(e) => setForm({ ...form, command: e.target.value })} placeholder="npm run cleanup" required />
+        </label>
+        <div>
+          <button className="primary">Add cron job</button>
+        </div>
+      </form>
+      <div className="card list">
+        {jobs?.length === 0 && <p className="muted item">No cron jobs. Times are the server's.</p>}
+        {jobs?.map((j) => (
+          <div key={j.id} className="item stack" style={{ gap: 8 }}>
+            <div className="spread" style={{ flexWrap: 'wrap', rowGap: 8 }}>
+              <span className="stack ellipsis" style={{ gap: 2, flex: '1 1 200px' }}>
+                <span className="row ellipsis">
+                  <span className={`dot ${j.last_status === 'ok' ? 'ok' : j.last_status === 'failed' ? 'failed' : j.last_status === 'running' ? 'building' : ''}`} title={j.last_status || 'never run'} />
+                  <b>{j.name}</b>
+                  <code className="faint">{j.schedule}</code>
+                </span>
+                <span className="faint ellipsis" style={{ fontSize: 12 }}>
+                  <code>{j.command}</code> · {j.enabled ? (j.next ? 'next ' + until(j.next) : 'never matches') : 'paused'}
+                  {j.last_run ? ` · last ${ago(j.last_run)}` : ''}
+                </span>
+              </span>
+              <span className="row">
+                <button onClick={() => act(() => api(`/cron/${j.id}/run`, { method: 'POST' }).then(() => setOpen(j.id)))}>Run</button>
+                <button onClick={() => act(() => api(`/cron/${j.id}`, { method: 'PATCH', body: { enabled: !j.enabled } }))}>{j.enabled ? 'Pause' : 'Resume'}</button>
+                <button className="ghost" onClick={() => setOpen(open === j.id ? null : j.id)}>
+                  Runs
+                </button>
+                <button className="ghost danger" onClick={() => confirm(`Delete the cron job ${j.name}?`) && act(() => api(`/cron/${j.id}`, { method: 'DELETE' }))}>
+                  Delete
+                </button>
+              </span>
+            </div>
+            {open === j.id && <CronRuns id={j.id} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function CronRuns({ id }: { id: number }) {
+  const [runs] = usePoll(() => api<CronRun[]>(`/cron/${id}/runs`), 3000, [id])
+  if (!runs) return null
+  if (runs.length === 0) return <p className="muted">No runs yet.</p>
+  return (
+    <div className="stack" style={{ gap: 8 }}>
+      {runs.map((r) => (
+        <div key={r.id} className="stack" style={{ gap: 4 }}>
+          <span className="row faint" style={{ fontSize: 12 }}>
+            <span className={`dot ${r.status === 'ok' ? 'ok' : r.status === 'failed' ? 'failed' : 'building'}`} />
+            {ago(r.started)} · {r.trigger}
+            {r.finished ? ` · ${duration(r.started, r.finished)}` : ' · running'}
+            {r.status === 'failed' && r.exit_code > 0 && ` · exit ${r.exit_code}`}
+          </span>
+          {r.output && <pre className="logs" style={{ maxHeight: 200, margin: 0 }}>{r.output}</pre>}
+        </div>
+      ))}
     </div>
   )
 }
@@ -380,25 +563,30 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
     autodeploy: s.autodeploy,
     cpu: s.cpu ? String(s.cpu) : '',
     memory: s.memory ? String(s.memory) : '',
+    volume: s.volume,
+    check_path: s.check_path,
+    notify: s.notify as string,
+    previews: s.previews,
   }))
   const [confirm, setConfirm] = useState('')
   const [saved, flash] = useFlash()
   const isDb = s.kind === 'database'
   const isExt = s.source === 'external'
   const isGit = s.source === 'github' || s.source === 'git'
-  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm({ ...form, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
 
   async function save(e: React.FormEvent) {
     e.preventDefault()
     onError('')
-    const body: Record<string, unknown> = { cpu: Number(form.cpu) || 0, memory: Number(form.memory) || 0 }
-    if (!isDb && !isExt) Object.assign(body, { port: Number(form.port) || 0, domain: form.domain })
+    const body: Record<string, unknown> = { cpu: Number(form.cpu) || 0, memory: Number(form.memory) || 0, notify: form.notify }
+    if (!isDb && !isExt) Object.assign(body, { port: Number(form.port) || 0, domain: form.domain, volume: form.volume.trim(), check_path: form.check_path.trim() })
     if (isGit) Object.assign(body, { branch: form.branch, root_dir: form.root_dir })
     if (s.source === 'github') body.autodeploy = form.autodeploy
+    if (s.source === 'github' && !s.parent_id) body.previews = form.previews
     if (s.source === 'image') body.image = form.image
     try {
       await api(`/services/${s.id}`, { method: 'PATCH', body })
-      flash('saved')
+      flash(!isDb && !isExt && form.volume.trim() !== s.volume ? 'Saved · redeploy to apply' : 'saved')
       onChange()
     } catch (err) {
       onError((err as Error).message)
@@ -412,6 +600,7 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
         <p className="muted">
           {sourceLabel[s.source]}
           {s.repo ? ' · ' + s.repo : ''}
+          {s.parent_id ? ` · preview of pull request #${s.pr}, removed when it closes` : ''}
           {isExt && <> container <code>{s.image}</code></>}
         </p>
         {isExt && (
@@ -434,10 +623,20 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
             Image <input value={form.image} onChange={set('image')} />
           </label>
         )}
-        {s.source === 'github' && (
-          <label className="check">
-            <input type="checkbox" checked={form.autodeploy} onChange={set('autodeploy')} /> Deploy on push
-          </label>
+        {s.source === 'github' && !s.parent_id && (
+          <>
+            <label className="check">
+              <input type="checkbox" checked={form.autodeploy} onChange={set('autodeploy')} /> Deploy on push
+            </label>
+            <label className="check">
+              <input type="checkbox" checked={form.previews} onChange={set('previews')} /> Preview each pull request
+            </label>
+            {form.previews && (
+              <p className="muted" style={{ fontSize: 13 }}>
+                Each preview gets this service's variables. Pull requests from forks are not built.
+              </p>
+            )}
+          </>
         )}
         {!isDb && !isExt && (
           <>
@@ -450,6 +649,13 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
                 Custom domain <input value={form.domain} onChange={set('domain')} placeholder="app.example.com" />
               </label>
             </div>
+            <label>
+              Uptime check <input value={form.check_path} onChange={set('check_path')} placeholder="Off · e.g. /health" />
+            </label>
+            <h2>Storage</h2>
+            <label>
+              Volume path <input value={form.volume} onChange={set('volume')} placeholder="/data" />
+            </label>
           </>
         )}
         <h2>Resources</h2>
@@ -462,8 +668,16 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
           </label>
         </div>
         <Usage s={s} onApply={(cpu, memory) => setForm((f) => ({ ...f, cpu: String(cpu), memory: String(memory) }))} />
+        <div className="spread">
+          <h2>Alerts</h2>
+          <select style={{ width: 'auto' }} value={form.notify} onChange={set('notify')} aria-label="Alerts">
+            <option value="">All</option>
+            <option value="failures">Failures only</option>
+            <option value="off">Off</option>
+          </select>
+        </div>
         <div>
-          <button className="primary">{saved ? 'Saved' : 'Save'}</button>
+          <button className="primary">{saved === 'saved' ? 'Saved' : saved || 'Save'}</button>
         </div>
       </form>
       {isExt ? (

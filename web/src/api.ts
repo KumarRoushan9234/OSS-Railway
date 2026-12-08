@@ -13,6 +13,12 @@ export interface Service {
   autodeploy: boolean
   cpu: number
   memory: number
+  volume: string
+  notify: '' | 'failures' | 'off'
+  check_path: string
+  previews: boolean
+  parent_id: number // set on a pull request preview
+  pr: number
   x: number
   y: number
   created: number
@@ -70,8 +76,10 @@ export interface Overview {
   email: boolean
 }
 
+export type Role = 'admin' | 'member' | 'viewer'
+
 export interface Me {
-  user?: { email: string }
+  user?: { email: string; role: Role }
   needs_setup: boolean
 }
 
@@ -160,4 +168,28 @@ export async function linkServices(app: Service, db: Service): Promise<string> {
   if (vars[key] !== undefined) key = db.name.toUpperCase().replace(/-/g, '_') + '_' + key
   await api(`/services/${app.id}/env`, { method: 'PUT', body: { ...vars, [key]: ref } })
   return key
+}
+
+export interface Uptime {
+  path: string
+  url: string
+  up: boolean | null
+  checked: number
+  ms: number
+  code: number
+  error: string
+  day: number | null
+  week: number | null
+  month: number | null
+  days: number[] // the last 30 days, oldest first; -1 = no checks
+}
+
+export interface PanelInfo {
+  version: string
+  latest: string
+  checked: number
+  check_error: string
+  update_available: boolean
+  updating: boolean
+  backups: { id: number; file: string; size: number; created: number; note: string; offsite: string }[]
 }
