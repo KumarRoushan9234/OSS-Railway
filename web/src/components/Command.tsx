@@ -11,15 +11,15 @@ export interface Command {
 }
 
 // Modal is a centered dialog over a dimmed page; Escape or a click outside closes it.
-export function Modal({ onClose, children, label }: { onClose: () => void; children: ReactNode; label: string }) {
+export function Modal({ onClose, children, label, wide = false }: { onClose: () => void; children: ReactNode; label: string; wide?: boolean }) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', on)
     return () => window.removeEventListener('keydown', on)
   }, [onClose])
   return (
-    <div className="backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="card modal" role="dialog" aria-modal="true" aria-label={label}>
+    <div className={`backdrop${wide ? ' center' : ''}`} onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className={`card modal${wide ? ' wide' : ''}`} role="dialog" aria-modal="true" aria-label={label}>
         {children}
       </div>
     </div>

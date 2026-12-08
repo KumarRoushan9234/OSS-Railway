@@ -88,6 +88,7 @@ func (a *App) startDatabase(ctx context.Context, s *Service, logw io.Writer) err
 			"--label", "ossr.service=" + strconv.FormatInt(s.ID, 10),
 			"--log-opt", "max-size=10m", "--log-opt", "max-file=3",
 			"-v", dbVolume(s) + ":" + t.data}
+		args = append(args, limitArgs(s)...)
 		cmdEnv := os.Environ()
 		for _, k := range sortedKeys(vars) {
 			args = append(args, "-e", k)

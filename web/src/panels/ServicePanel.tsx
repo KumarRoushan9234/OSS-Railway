@@ -181,7 +181,7 @@ export function ServicePanel({ service: s, services, tab, first, onChange }: { s
         )}
         {tab === 'logs' && <ServiceLogs s={s} />}
         {tab === 'variables' && <Variables s={s} services={services} first={first && deployments?.length === 0} onDeploy={deploy} onError={setError} onChange={onChange} />}
-        {tab === 'metrics' && <Metrics s={s} />}
+        {tab === 'metrics' && <Metrics s={s} onError={setError} onChange={onChange} />}
         {tab === 'backups' && <Backups s={s} onError={setError} />}
         {tab === 'cron' && <Cron s={s} onError={setError} />}
         {tab === 'settings' && <Settings s={s} onError={setError} onChange={onChange} />}
@@ -241,7 +241,43 @@ function Variables({ s, services, first, onDeploy, onError, onChange }: { s: Ser
   )
 }
 
-function Metrics({ s }: { s: Service }) {
+// CPU and memory limits beside the usage they bound. Saving applies them to the running
+// container at once; no redeploy.
+function Resources({ s, onError, onChange }: { s: Service; onError: (e: string) => void; onChange: () => void }) {
+  const [cpu, setCpu] = useState(s.cpu ? String(s.cpu) : '')
+  const [memory, setMemory] = useState(s.memory ? String(s.memory) : '')
+  const [saved, flash] = useFlash()
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    onError('')
+    try {
+      await api(`/services/${s.id}`, { method: 'PATCH', body: { cpu: Number(cpu) || 0, memory: Number(memory) || 0 } })
+      flash('saved')
+      onChange()
+    } catch (err) {
+      onError((err as Error).message)
+    }
+  }
+  return (
+    <form className="card panel stack" onSubmit={save}>
+      <h2>Resources</h2>
+      <div className="two">
+        <label>
+          CPU limit (cores) <input type="number" min={0} max={64} step={0.25} value={cpu} onChange={(e) => setCpu(e.target.value)} placeholder="No limit" />
+        </label>
+        <label>
+          Memory limit (MB) <input type="number" min={0} step={64} value={memory} onChange={(e) => setMemory(e.target.value)} placeholder="No limit" />
+        </label>
+      </div>
+      <Usage s={s} onApply={(c, m) => (setCpu(String(c)), setMemory(String(m)))} />
+      <div>
+        <button className="primary">{saved === 'saved' ? 'Saved' : 'Save'}</button>
+      </div>
+    </form>
+  )
+}
+
+function Metrics({ s, onError, onChange }: { s: Service; onError: (e: string) => void; onChange: () => void }) {
   const [range, setRange] = useState('1h')
   const [points] = usePoll(() => api<Point[]>(`/services/${s.id}/metrics?range=${range}`), 15000, [s.id, range])
   const last = points?.[points.length - 1]
@@ -253,6 +289,7 @@ function Metrics({ s }: { s: Service }) {
   ]
   return (
     <div className="stack">
+      <Resources s={s} onError={onError} onChange={onChange} />
       {s.check_path && <UptimeCard s={s} />}
       <div className="segmented" style={{ justifySelf: 'start' }}>
         {['1h', '24h', '7d'].map((r) => (
@@ -503,7 +540,7 @@ function ServiceLogs({ s }: { s: Service }) {
   )
 }
 
-interface Resources {
+interface UsageReport {
   usage: { samples: number; cpu_avg: number; cpu_peak: number; mem_avg: number; mem_peak: number }
   disk: string
   suggestion: { cpu: number; memory: number; warnings: string[] }
@@ -511,7 +548,7 @@ interface Resources {
 
 // What the service actually used in the last 24 h, and limits sized from that.
 function Usage({ s, onApply }: { s: Service; onApply: (cpu: number, memory: number) => void }) {
-  const [r] = usePoll(() => api<Resources>(`/services/${s.id}/resources`), 60000, [s.id])
+  const [r] = usePoll(() => api<UsageReport>(`/services/${s.id}/resources`), 60000, [s.id])
   if (!r) return null
   const { usage: u, suggestion: sug } = r
   return (
@@ -561,8 +598,6 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
     domain: s.domain,
     image: s.image,
     autodeploy: s.autodeploy,
-    cpu: s.cpu ? String(s.cpu) : '',
-    memory: s.memory ? String(s.memory) : '',
     volume: s.volume,
     check_path: s.check_path,
     notify: s.notify as string,
@@ -578,7 +613,7 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
   async function save(e: React.FormEvent) {
     e.preventDefault()
     onError('')
-    const body: Record<string, unknown> = { cpu: Number(form.cpu) || 0, memory: Number(form.memory) || 0, notify: form.notify }
+    const body: Record<string, unknown> = { notify: form.notify }
     if (!isDb && !isExt) Object.assign(body, { port: Number(form.port) || 0, domain: form.domain, volume: form.volume.trim(), check_path: form.check_path.trim() })
     if (isGit) Object.assign(body, { branch: form.branch, root_dir: form.root_dir })
     if (s.source === 'github') body.autodeploy = form.autodeploy
@@ -658,16 +693,6 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
             </label>
           </>
         )}
-        <h2>Resources</h2>
-        <div className="two">
-          <label>
-            CPU limit (cores) <input type="number" min={0} max={64} step={0.25} value={form.cpu} onChange={set('cpu')} placeholder="No limit" />
-          </label>
-          <label>
-            Memory limit (MB) <input type="number" min={0} step={64} value={form.memory} onChange={set('memory')} placeholder="No limit" />
-          </label>
-        </div>
-        <Usage s={s} onApply={(cpu, memory) => setForm((f) => ({ ...f, cpu: String(cpu), memory: String(memory) }))} />
         <div className="spread">
           <h2>Alerts</h2>
           <select style={{ width: 'auto' }} value={form.notify} onChange={set('notify')} aria-label="Alerts">

@@ -10,6 +10,7 @@ import { NewService } from './panels/NewService'
 import { ServicePanel } from './panels/ServicePanel'
 import { SettingsPanel } from './panels/SettingsPanel'
 import { ServerPanel } from './panels/ServerPanel'
+import { ServerStats } from './panels/ServerStats'
 import { AdoptDialog } from './panels/Adopt'
 
 export function App() {
@@ -237,6 +238,7 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
   const [series] = usePoll(() => api<Point[]>('/metrics/host?range=1h'), 15000)
   const [palette, setPalette] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [statsOpen, setStatsOpen] = useState(false)
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
 
   useEffect(() => {
@@ -249,7 +251,7 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
       e.preventDefault()
       setPalette((p) => !p)
-    } else if (isTyping(e) || palette || parts[0] === 'new') {
+    } else if (isTyping(e) || palette || statsOpen || parts[0] === 'new') {
       return
     } else if (e.key === 'n') {
       e.preventDefault()
@@ -313,10 +315,18 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
   return (
     <>
       <header className="topbar">
-        <a href="#/" className="brand">
-          <Logo />
-          <span className="hide-sm">OSS Railway</span>
-        </a>
+        {/* In the desktop app the dashboard runs on a token; this goes back to its list of servers. */}
+        <div className="row">
+          {!browser && (
+            <button className="ghost icon" onClick={() => fetch('/__ossr/back', { method: 'POST' })} aria-label="All servers" title="All servers">
+              <Icon name="back" />
+            </button>
+          )}
+          <a href="#/" className="brand">
+            <Logo />
+            <span className="hide-sm">OSS Railway</span>
+          </a>
+        </div>
         <div className="row">
           <button className="ghost hide-sm" onClick={() => setPalette(true)} style={{ color: 'var(--muted)' }}>
             <Icon name="search" /> Search <span className="kbd">Ctrl K</span>
@@ -372,7 +382,7 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
       )}
 
       {h?.t ? (
-        <div className="card stats" aria-label="Server">
+        <button className="card stats" aria-label="Server stats" onClick={() => setStatsOpen(true)}>
           {[
             { label: 'CPU', value: h.cpu.toFixed(0) + '%', values: (series ?? []).map((p) => p.cpu), max: 100 },
             { label: 'Memory', value: bytes(h.mem), values: (series ?? []).map((p) => p.mem), max: h.mem_limit },
@@ -384,8 +394,9 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
               <Sparkline values={t.values} max={t.max} height={18} />
             </div>
           ))}
-        </div>
+        </button>
       ) : null}
+      {statsOpen && <ServerStats onClose={() => setStatsOpen(false)} />}
 
       {selected && <ServicePanel key={selected.id} service={selected} services={services ?? []} tab={parts[2] || 'deployments'} first={query.has('first')} onChange={reloadServices} />}
       {parts[0] === 'server' && <ServerPanel admin={role === 'admin'} browser={browser} onAdopt={setAdoptPick} />}

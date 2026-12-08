@@ -258,12 +258,7 @@ func (a *App) runContainer(ctx context.Context, s *Service, id int64, name, imag
 	if alias := networkAlias(s); alias != "" {
 		args = append(args, "--network-alias", alias)
 	}
-	if s.CPU > 0 {
-		args = append(args, "--cpus", strconv.FormatFloat(s.CPU, 'f', 2, 64))
-	}
-	if s.Memory > 0 {
-		args = append(args, "--memory", strconv.Itoa(s.Memory)+"m")
-	}
+	args = append(args, limitArgs(s)...)
 	if s.Volume != "" { // the same named volume follows every deploy, so files survive redeploys
 		args = append(args, "-v", appVolume(s)+":"+s.Volume)
 	}

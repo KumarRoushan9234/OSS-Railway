@@ -515,12 +515,29 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if (in.CPU != nil || in.Memory != nil) && s.Container != "" {
+	if (in.CPU != nil || in.Memory != nil) && s.Container != "" && containerRunning(r.Context(), s.Container) {
 		if err := applyLimits(r.Context(), s); err != nil {
-			a.log.Warn("live limit update failed; applies on next deploy", "service", s.Name, "err", err)
+			a.log.Warn("live limit update failed", "service", s.Name, "err", err)
+			// Saved, but say so: "Saved" while the old limit still holds would mislead.
+			httpError(w, http.StatusConflict, "Saved, but the running container kept its old limits ("+firstLine(err.Error())+"). Redeploy to apply them.")
+			return
 		}
 	}
 	writeJSON(w, a.view(r.Context(), s))
+}
+
+// limitArgs are the `docker run` flags for a service's CPU and memory limits. Swap is capped at
+// the memory limit too, so a limited service can't quietly grow into the server's swap.
+func limitArgs(s *Service) []string {
+	var args []string
+	if s.CPU > 0 {
+		args = append(args, "--cpus", strconv.FormatFloat(s.CPU, 'f', 2, 64))
+	}
+	if s.Memory > 0 {
+		m := strconv.Itoa(s.Memory) + "m"
+		args = append(args, "--memory", m, "--memory-swap", m)
+	}
+	return args
 }
 
 // applyLimits changes CPU and memory limits of the running container without a restart.

@@ -257,12 +257,7 @@ func (a *App) execCron(ctx context.Context, s *Service, j *cronJob) (string, int
 	args := []string{"run", "--rm", "--name", name, "--network", a.cfg.Network,
 		"--label", "ossr.service=" + strconv.FormatInt(s.ID, 10), "--label", "ossr.cron=" + strconv.FormatInt(j.ID, 10),
 		"--log-driver", "none", "--entrypoint", "sh"}
-	if s.CPU > 0 {
-		args = append(args, "--cpus", strconv.FormatFloat(s.CPU, 'f', 2, 64))
-	}
-	if s.Memory > 0 {
-		args = append(args, "--memory", strconv.Itoa(s.Memory)+"m")
-	}
+	args = append(args, limitArgs(s)...)
 	if s.Volume != "" {
 		args = append(args, "-v", appVolume(s)+":"+s.Volume)
 	}

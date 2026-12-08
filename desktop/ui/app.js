@@ -23,7 +23,9 @@ async function loadServers() {
   $('#servers').innerHTML = servers
     .map((s) => `<button class="server${s.id === current ? ' active' : ''}" data-id="${esc(s.id)}">${esc(s.name)}</button>`)
     .join('')
-  if (!current && servers.length) select(servers[0].id)
+  // Back from a server's dashboard: the address says which server it was.
+  const back = new URLSearchParams(location.search).get('server')
+  if (!current && servers.length) select(servers.find((s) => s.id === back)?.id ?? servers[0].id)
   if (!servers.length) renderEmpty()
 }
 

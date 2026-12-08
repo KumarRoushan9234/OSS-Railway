@@ -165,24 +165,35 @@ async fn service_action(app: AppHandle, id: String, service: i64, action: String
     call(&s.url, &token(&id)?, reqwest::Method::POST, &format!("/api/services/{service}/{action}"), Some(json!({}))).await
 }
 
-/// Opens the server's full dashboard in its own window, signed in with the server's token through
-/// the app (proxy.rs). Older panels (0.5.x) don't accept tokens in the dashboard; for those the
+/// Opens the server's full dashboard in the app's window, signed in with the server's token through
+/// the app (proxy.rs). Older panels (0.5.x) don't accept tokens in the dashboard; for those a second
 /// window shows the server's own page, where you sign in as in a browser.
 #[tauri::command]
 async fn open_dashboard(app: AppHandle, id: String) -> Result<(), String> {
     let s = server(&app, &id)?;
+    let t = token(&id)?;
+    let me = call(&s.url, &t, reqwest::Method::GET, "/api/me", None).await?;
+    if me["user"]["token"].as_str().is_some_and(|x| !x.is_empty()) {
+        // In this window, like a page in a browser; the dashboard's back button returns here, to this server.
+        let main = app.get_webview_window("main").ok_or("the app window is missing")?;
+        let mut home = main.url().map_err(|e| e.to_string())?;
+        home.set_query(Some(&format!("server={}", url::form_urlencoded::byte_serialize(id.as_bytes()).collect::<String>())));
+        home.set_fragment(None);
+        let win = main.clone();
+        let on_back: proxy::OnBack = std::sync::Arc::new(move || {
+            let _ = win.navigate(home.clone());
+            let _ = win.set_title("OSS Railway");
+        });
+        let address = app.state::<proxy::Proxies>().open(&id, &s.url, &t, on_back).await?;
+        main.navigate(address.parse().map_err(|_| "bad url")?).map_err(|e| e.to_string())?;
+        return main.set_title(&format!("{} — OSS Railway", s.name)).map_err(|e| e.to_string());
+    }
+    // Older panels (0.5.x) don't run the dashboard on a token: open their own sign-in page in a window.
     let label = format!("dash-{}", id.replace(|c: char| !c.is_ascii_alphanumeric(), ""));
     if let Some(w) = app.get_webview_window(&label) {
         return w.set_focus().map_err(|e| e.to_string());
     }
-    let t = token(&id)?;
-    let me = call(&s.url, &t, reqwest::Method::GET, "/api/me", None).await?;
-    let address = if me["user"]["token"].as_str().is_some_and(|x| !x.is_empty()) {
-        app.state::<proxy::Proxies>().open(&id, &s.url, &t).await?
-    } else {
-        s.url.clone()
-    };
-    let url = address.parse().map_err(|_| "bad url")?;
+    let url = s.url.parse().map_err(|_| "bad url")?;
     WebviewWindowBuilder::new(&app, label, WebviewUrl::External(url))
         .title(format!("{} — OSS Railway", s.name))
         .inner_size(1280.0, 840.0)
@@ -305,7 +316,7 @@ mod live {
         let base = normalize_url(&std::env::var("OSSR_TEST_URL").expect("OSSR_TEST_URL")).unwrap();
         let token = std::env::var("OSSR_TEST_FULL_TOKEN").expect("OSSR_TEST_FULL_TOKEN");
         let proxies = proxy::Proxies::default();
-        let open = proxies.open("live", &base, &token).await.unwrap();
+        let open = proxies.open("live", &base, &token, std::sync::Arc::new(|| {})).await.unwrap();
         let origin = open.split("/__ossr").next().unwrap().to_string();
         let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
         let set = c.get(&open).send().await.unwrap().headers()["set-cookie"].to_str().unwrap().to_string();

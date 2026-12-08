@@ -43,7 +43,8 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **Canvas dashboard**: services as cards you drag around, side panels, `Ctrl+K` search, themes
 - **Adopt what's already running**: containers that were on the server before (plain `docker run` or a whole Compose project) show on the canvas; one click adopts them for logs, metrics, crash alerts, restart/stop/start and CPU/memory limits, without rebuilding or changing them
 - **Server view**: the system (OS, kernel, CPU model, memory, swap, disk, uptime, load, Docker, Caddy, Railpack and panel versions), every listening port with its process and container, every container on the machine (even ones you started by hand), volumes and disk use
-- **CPU and memory limits** per service, applied live, with suggestions from real usage and a warning when limits add up to more than the server has
+- **CPU and memory limits** per service (Metrics tab), applied live to apps and databases, with suggestions from real usage and a warning when limits add up to more than the server has
+- **Server stats**: click the stats in the corner for the whole machine: CPU, memory, network over 1h/24h/7d, capacity, every container's usage, and the system
 - **Logs and metrics**: live build and runtime logs, searchable for 7 days; CPU, memory, network and disk per service
 - **Alerts** by email, Telegram, Slack, Discord or any webhook for crashes, out-of-memory kills, failed deploys, backups and cron jobs, apps going down, full disks; per service: all, failures only, or off; a daily report
 - **Uptime checks and a status page**: each app's public address checked every minute, 30 days of history, and an optional public `/status` page
@@ -119,7 +120,7 @@ sh scripts/check.sh
 
 ## Desktop app
 
-`desktop/` is a [Tauri](https://tauri.app) app. Add each server with its dashboard address and an API token (Settings → API tokens); tokens are kept in your system keychain. "Open dashboard" shows the server's full dashboard, already signed in: the app serves it on a private local address and adds the token to each request, so the page never sees it. With an admin's full-access token you control everything except sign-in security (password, two-factor, passkeys, API tokens), the team and remote access, which stay in the browser. Closing the window keeps the app in the tray, where it notifies you of new alerts from every server.
+`desktop/` is a [Tauri](https://tauri.app) app. Add each server with its dashboard address and an API token (Settings → API tokens); tokens are kept in your system keychain. "Open dashboard" shows the server's full dashboard in the same window, already signed in (the back arrow returns to your servers): the app serves it on a private local address and adds the token to each request, so the page never sees it. With an admin's full-access token you control everything except sign-in security (password, two-factor, passkeys, API tokens), the team and remote access, which stay in the browser. Closing the window keeps the app in the tray, where it notifies you of new alerts from every server.
 
 ```bash
 cd web && npm ci && npm run build   # the app bundles the dashboard

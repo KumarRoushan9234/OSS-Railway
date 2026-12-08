@@ -191,6 +191,8 @@ label.check input { width: auto; height: auto; }
 .zoom { position: fixed; right: var(--s4); bottom: var(--s4); z-index: 5; display: flex; padding: 2px; gap: 2px; }
 .zoom button { height: 30px; }
 .stats { position: fixed; left: var(--s4); bottom: var(--s4); z-index: 5; display: flex; gap: var(--s4); padding: var(--s2) var(--s4); }
+.stats { height: auto; font-weight: 400; text-align: left; justify-content: flex-start; align-items: stretch; background: var(--surface); }
+.stats:hover { background: var(--surface); border-color: var(--faint); }
 .stat { width: 88px; display: grid; gap: 2px; font-size: 12px; }
 .stat b { font-size: 14px; font-weight: 600; }
 
@@ -212,6 +214,9 @@ label.check input { width: auto; height: auto; }
 .modal { width: min(600px, 100%); max-height: 76vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow-lg); }
 .modal-search { height: 52px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; padding: 0 var(--s5); font-size: 15px; background: transparent; flex: none; }
 .modal-body { overflow: auto; padding: var(--s2); }
+.backdrop.center { align-items: center; padding: var(--s4); }
+.modal.wide { width: min(880px, 100%); max-height: min(860px, calc(100vh - 32px)); }
+.modal-head { padding: var(--s4) var(--s5); border-bottom: 1px solid var(--border); gap: var(--s3); flex: none; flex-wrap: wrap; }
 .modal-form { padding: var(--s5); display: grid; gap: var(--s4); }
 .option { width: 100%; height: 44px; justify-content: flex-start; border: 0; background: transparent; font-weight: 400; gap: var(--s3); }
 .option.active { background: var(--sunken); }

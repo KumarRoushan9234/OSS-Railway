@@ -231,11 +231,28 @@ func (a *App) handleEvent(line []byte) {
 		if len(recent) >= 3 {
 			a.notify("crash_loop", sid, fmt.Sprintf("%s is crash-looping (%d crashes in 10 minutes, last exit code %s)", label, len(recent), code))
 		} else {
-			a.notify("crash", sid, fmt.Sprintf("%s crashed (exit code %s) and is restarting", label, code))
+			// Docker restarts a crash, but not a container killed by hand or one without a restart
+			// policy; look before saying which, without holding up the event stream.
+			go func() {
+				time.Sleep(3 * time.Second)
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				state, _ := docker(ctx, "inspect", "-f", "{{.State.Status}}", name)
+				a.notify("crash", sid, crashMessage(label, code, state))
+			}()
 		}
 	case strings.HasPrefix(ev.Action, "health_status") && strings.Contains(ev.Action, "unhealthy"):
 		a.notify("unhealthy", sid, fmt.Sprintf("%s failed its health check", label))
 	}
+}
+
+// crashMessage says what happened after a container exited on its own: Docker is bringing it back
+// ("restarting" or already "running" again), or it stayed down.
+func crashMessage(label, code, state string) string {
+	if state == "restarting" || state == "running" {
+		return fmt.Sprintf("%s crashed (exit code %s) and is restarting", label, code)
+	}
+	return fmt.Sprintf("%s stopped (exit code %s) and was not restarted", label, code)
 }
 
 // scheduler runs daily backups (03:00), the daily report (09:00) and cleanup, in server time.

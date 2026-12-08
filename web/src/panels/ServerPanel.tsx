@@ -96,7 +96,7 @@ function AllocationView({ a }: { a: Allocation }) {
   )
 }
 
-function Meter({ label, used, total, format }: { label: string; used: number; total: number; format: (n: number) => string }) {
+export function Meter({ label, used, total, format }: { label: string; used: number; total: number; format: (n: number) => string }) {
   const pct = total ? Math.min(100, (used / total) * 100) : 0
   return (
     <div className="stack" style={{ gap: 6 }}>
@@ -113,7 +113,7 @@ function Meter({ label, used, total, format }: { label: string; used: number; to
   )
 }
 
-interface SystemInfo {
+export interface SystemInfo {
   hostname: string
   os: string
   kernel: string
@@ -139,7 +139,7 @@ interface SystemInfo {
   base_domain: string
 }
 
-function since(seconds: number): string {
+export function since(seconds: number): string {
   const d = Math.floor(seconds / 86400)
   const h = Math.floor((seconds % 86400) / 3600)
   const m = Math.floor((seconds % 3600) / 60)
@@ -147,7 +147,7 @@ function since(seconds: number): string {
 }
 
 // What the machine is and what runs on it. Empty values are left out rather than shown as blanks.
-function SystemView({ s }: { s: SystemInfo }) {
+export function SystemView({ s }: { s: SystemInfo }) {
   const all: [string, string][] = [
     ['Host', s.hostname],
     ['OS', s.os],

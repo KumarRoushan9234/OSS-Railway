@@ -5,7 +5,8 @@
 //
 // Only the app's own window gets in: it opens the address with a one-time secret that becomes a
 // SameSite=Strict, HttpOnly cookie. Other sites in a browser can't send that cookie, and a Host
-// check stops DNS rebinding.
+// check stops DNS rebinding. The dashboard opens in the app's main window; its back button posts
+// to /__ossr/back, which takes the window back to the list of servers.
 use axum::{
     body::{to_bytes, Body},
     extract::{Request, State},
@@ -22,8 +23,12 @@ const COOKIE: &str = "ossr_desktop";
 const MAX_BODY: usize = 32 << 20; // the largest upload the panel takes (a Compose file, variables)
 const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'";
 
+/// Called when the dashboard's back button is pressed.
+pub type OnBack = Arc<dyn Fn() + Send + Sync>;
+
 struct Proxy {
     base: String,
+    on_back: OnBack,
     token: String,
     secret: String,
     host: String,
@@ -41,7 +46,7 @@ pub struct Proxies(Mutex<HashMap<String, Running>>);
 
 impl Proxies {
     /// The address that opens `server`'s dashboard, starting its proxy if needed.
-    pub async fn open(&self, server: &str, base: &str, token: &str) -> Result<String, String> {
+    pub async fn open(&self, server: &str, base: &str, token: &str, on_back: OnBack) -> Result<String, String> {
         if let Some(r) = self.0.lock().unwrap().get(server) {
             return Ok(r.url.clone());
         }
@@ -50,6 +55,7 @@ impl Proxies {
         let secret = random_hex(32)?;
         let state = Arc::new(Proxy {
             base: base.to_string(),
+            on_back,
             token: token.to_string(),
             secret: secret.clone(),
             host: format!("127.0.0.1:{port}"),
@@ -116,6 +122,10 @@ async fn handle(State(p): State<Arc<Proxy>>, req: Request) -> Response {
     }
     if !cookie(req.headers()).is_some_and(|c| same(&c, &p.secret)) {
         return error(StatusCode::FORBIDDEN, "open the dashboard from the OSS Railway app");
+    }
+    if path == "/__ossr/back" && req.method() == Method::POST {
+        (p.on_back)();
+        return StatusCode::NO_CONTENT.into_response();
     }
     if path.starts_with("/api/") {
         return forward(&p, req).await;
@@ -208,8 +218,13 @@ mod tests {
         tokio::spawn(async move { axum::serve(l, panel).await.unwrap() });
 
         let proxies = Proxies::default();
-        let open = proxies.open("srv", &panel_url, "ossr_tok").await.unwrap();
-        assert_eq!(open, proxies.open("srv", &panel_url, "ossr_tok").await.unwrap(), "one proxy per server");
+        let backs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counter = backs.clone();
+        let on_back: OnBack = Arc::new(move || {
+            counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        });
+        let open = proxies.open("srv", &panel_url, "ossr_tok", on_back.clone()).await.unwrap();
+        assert_eq!(open, proxies.open("srv", &panel_url, "ossr_tok", on_back).await.unwrap(), "one proxy per server");
         let origin = open.split("/__ossr").next().unwrap().to_string();
         let c = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build().unwrap();
 
@@ -229,6 +244,12 @@ mod tests {
         let sse = c.get(format!("{origin}/api/stream")).header(header::COOKIE, &jar).send().await.unwrap();
         assert_eq!(sse.headers()[header::CONTENT_TYPE], "text/event-stream");
         assert_eq!(sse.text().await.unwrap(), "data: 1\n\n");
+
+        assert_eq!(c.post(format!("{origin}/__ossr/back")).send().await.unwrap().status(), 403, "back needs the cookie");
+        assert_eq!(backs.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let back = c.post(format!("{origin}/__ossr/back")).header(header::COOKIE, &jar).send().await.unwrap();
+        assert_eq!(back.status(), 204);
+        assert_eq!(backs.load(std::sync::atomic::Ordering::SeqCst), 1, "back goes to the app");
 
         let rebound = c.get(format!("{origin}/api/me")).header(header::COOKIE, &jar).header(header::HOST, "evil.example").send().await.unwrap();
         assert_eq!(rebound.status(), 403, "DNS rebinding: another Host is refused");
