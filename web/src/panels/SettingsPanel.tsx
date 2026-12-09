@@ -1,479 +1,261 @@
-import { useEffect, useState } from "react";
-import { api } from "../api";
-import { go, useFlash } from "../hooks";
-import {
-  accents,
-  setPrefs,
-  usePrefs,
-  type Density,
-  type Theme,
-} from "../prefs";
-import { Icon } from "../components/ui";
-import { Account, Activity, Passkeys, Tokens, TwoFactor } from "./Security";
-import { AISettings, OffsiteBackups, RemoteAccess } from "./Integrations";
-import { Team } from "./Team";
+import { useEffect, useState } from 'react'
+import { api, type Service } from '../api'
+import { go } from '../hooks'
+import { accents, setPrefs, usePrefs, type Density, type Theme } from '../prefs'
+import { Icon } from '../components/ui'
+import { openLink } from '../desktop'
+import { Account, Activity, Passkeys, Tokens, TwoFactor } from './Security'
+import { AISettings, BackupsPage, InBrowser, RemoteAccessPage } from './Integrations'
+import { AlertsPage, ReportPage, StatusPage } from './Monitoring'
+import { connectGitHub } from './NewService'
+import { Team } from './Team'
+import { useServerSettings, type SettingsForm } from './useServerSettings'
 
-type ServerSettings = Record<string, string | boolean>;
+interface Page {
+  id: string
+  label: string
+  group: string
+  admin?: boolean
+}
 
-export function SettingsPanel({
-  admin,
-  browser,
-  security = false,
-}: {
-  admin: boolean;
-  browser: boolean;
-  security?: boolean;
-}) {
-  const prefs = usePrefs();
-  const [s, setS] = useState<ServerSettings | null>(null);
-  const [gh, setGh] = useState<{ connected: boolean; app_slug: string } | null>(
-    null,
-  );
-  const [secret, setSecret] = useState<Record<string, string>>({});
-  const [error, setError] = useState("");
-  const [saved, flash] = useFlash();
-  const [report, setReport] = useState<{
-    subject: string;
-    body: string;
-  } | null>(null);
+// Settings is a page of its own, one section per page: #/settings/alerts
+const pages: Page[] = [
+  { id: 'general', label: 'General', group: 'You' },
+  { id: 'account', label: 'Account', group: 'You' },
+  { id: 'security', label: 'Security', group: 'You' },
+  { id: 'domains', label: 'Domains', group: 'Server', admin: true },
+  { id: 'github', label: 'GitHub', group: 'Server', admin: true },
+  { id: 'team', label: 'Team', group: 'Server', admin: true },
+  { id: 'access', label: 'Remote access', group: 'Server', admin: true },
+  { id: 'backups', label: 'Off-site backups', group: 'Server', admin: true },
+  { id: 'ai', label: 'AI analysis', group: 'Server', admin: true },
+  { id: 'alerts', label: 'Alerts', group: 'Monitoring', admin: true },
+  { id: 'report', label: 'Daily report', group: 'Monitoring', admin: true },
+  { id: 'status', label: 'Status page', group: 'Monitoring', admin: true },
+  { id: 'activity', label: 'Activity', group: 'Monitoring', admin: true },
+]
+
+export function SettingsPanel({ admin, browser, section, services, highlight = false }: { admin: boolean; browser: boolean; section?: string; services: Service[]; highlight?: boolean }) {
+  const f = useServerSettings(admin)
+  const visible = pages.filter((p) => admin || !p.admin)
+  const page = visible.find((p) => p.id === section) ?? visible[0]
 
   useEffect(() => {
-    if (!admin) return; // server-wide settings are an admin's
-    Promise.all([
-      api<ServerSettings>("/settings"),
-      api<{ connected: boolean; app_slug: string }>("/github"),
-    ]).then(
-      ([a, b]) => {
-        setS(a);
-        setGh(b);
-      },
-      (e) => setError(e.message),
-    );
-  }, [admin]);
-
-  const str = (k: string) => String(s?.[k] ?? "");
-  const bind = (k: string) => ({
-    value: str(k),
-    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
-      setS({ ...s, [k]: e.target.value }),
-  });
-
-  async function save(
-    section: string,
-    fields: string[],
-    extra: Record<string, string> = {},
-  ) {
-    setError("");
-    try {
-      const body: Record<string, string> = { ...extra };
-      for (const f of fields) body[f] = str(f);
-      setS(await api<ServerSettings>("/settings", { method: "PUT", body }));
-      setSecret({});
-      flash(section);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-
-  // A secret is never sent back: its field stays empty, showing dots when one is saved.
-  const secretInput = (k: string, placeholder = "") => ({
-    value: secret[k] ?? "",
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
-      setSecret({ ...secret, [k]: e.target.value }),
-    placeholder: s?.[k + "_set"] ? "••••••••" : placeholder,
-    autoComplete: "off",
-    spellCheck: false,
-  });
-  const filledSecrets = () =>
-    Object.fromEntries(Object.entries(secret).filter(([, v]) => v));
-
-  const dashed = s?.public_ip
-    ? String(s.public_ip).replaceAll(".", "-") + ".sslip.io"
-    : "";
+    document.querySelector('.page-body')?.scrollTo(0, 0)
+    // On a phone the sections are a row of tabs: keep the open one in view.
+    document.querySelector('.page-nav a.active')?.scrollIntoView({ block: 'nearest', inline: 'center' })
+    f.setError('')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [page.id])
 
   return (
-    <aside className="card drawer" aria-label="Settings">
-      <div
-        className="drawer-head"
-        style={{ paddingBottom: 16, borderBottom: "1px solid var(--border)" }}
-      >
-        <div className="spread">
-          <h1>Settings</h1>
-          <button
-            className="ghost icon"
-            onClick={() => go("/")}
-            aria-label="Close"
-          >
-            <Icon name="x" />
-          </button>
+    <div className="page" role="region" aria-label="Settings">
+      <nav className="page-nav" aria-label="Settings sections">
+        {visible.map((p, i) => (
+          <span key={p.id} style={{ display: 'contents' }}>
+            {(i === 0 || visible[i - 1].group !== p.group) && <span className="group">{p.group}</span>}
+            <a href={`#/settings/${p.id}`} className={p.id === page.id ? 'active' : undefined} aria-current={p.id === page.id ? 'page' : undefined}>
+              {p.label}
+            </a>
+          </span>
+        ))}
+      </nav>
+      <div className="page-body">
+        <div className="page-inner">
+          <div className="spread">
+            <h1>{page.label}</h1>
+            <button className="ghost icon" onClick={() => go('/')} aria-label="Close settings">
+              <Icon name="x" />
+            </button>
+          </div>
+          {f.error && <p className="error">{f.error}</p>}
+          <PageBody id={page.id} f={f} browser={browser} services={services} highlight={highlight} />
         </div>
       </div>
-      <div className="drawer-body">
-        {error && <p className="error">{error}</p>}
+    </div>
+  )
+}
 
-        <section className="card panel stack">
-          <h2>Appearance</h2>
-          <div className="spread">
-            <span className="muted">Theme</span>
-            <div className="segmented">
-              {(["system", "light", "dark"] as Theme[]).map((t) => (
-                <button
-                  key={t}
-                  className={prefs.theme === t ? "on" : undefined}
-                  onClick={() => setPrefs({ theme: t })}
-                >
-                  {t[0].toUpperCase() + t.slice(1)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="spread">
-            <span className="muted">Accent</span>
-            <div className="row">
-              {Object.entries(accents).map(([name, c]) => (
-                <button
-                  key={name}
-                  className={`swatch${prefs.accent === name ? " on" : ""}`}
-                  style={{
-                    background:
-                      document.documentElement.dataset.theme === "dark"
-                        ? c.dark
-                        : c.light,
-                    color: c.light,
-                  }}
-                  onClick={() => setPrefs({ accent: name })}
-                  aria-label={name}
-                  aria-pressed={prefs.accent === name}
-                />
-              ))}
-            </div>
-          </div>
-          <div className="spread">
-            <span className="muted">Cards</span>
-            <div className="segmented">
-              {(["comfortable", "compact"] as Density[]).map((d) => (
-                <button
-                  key={d}
-                  className={prefs.density === d ? "on" : undefined}
-                  onClick={() => setPrefs({ density: d })}
-                >
-                  {d[0].toUpperCase() + d.slice(1)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={prefs.grid}
-              onChange={(e) => setPrefs({ grid: e.target.checked })}
-            />{" "}
-            Dot grid on canvas
-          </label>
-        </section>
+function PageBody({ id, f, browser, services, highlight }: { id: string; f: SettingsForm; browser: boolean; services: Service[]; highlight: boolean }) {
+  switch (id) {
+    case 'general':
+      return <Appearance />
+    case 'account':
+      return browser ? <Account /> : <InBrowser title="Email and password" path="/#/settings/account" />
+    case 'security':
+      return browser ? (
+        <>
+          <TwoFactor highlight={highlight} />
+          <Passkeys />
+          <Tokens />
+        </>
+      ) : (
+        <InBrowser title="Two-factor, passkeys and API tokens" path="/#/settings/security" />
+      )
+    case 'team':
+      return browser ? <Team /> : <InBrowser title="Members and invites" path="/#/settings/team" />
+    case 'access':
+      return <RemoteAccessPage browser={browser} services={services} />
+    case 'backups':
+      return <BackupsPage />
+    case 'ai':
+      return <AISettings />
+    case 'activity':
+      return <Activity />
+  }
+  if (!f.s) return null
+  switch (id) {
+    case 'domains':
+      return <Domains f={f} />
+    case 'github':
+      return <GitHub browser={browser} />
+    case 'alerts':
+      return <AlertsPage f={f} services={services} />
+    case 'report':
+      return <ReportPage f={f} />
+    case 'status':
+      return <StatusPage f={f} services={services} />
+  }
+  return null
+}
 
-        {browser && (
-          <>
-            <Account />
-            <TwoFactor highlight={security} />
-            <Passkeys />
-            <Tokens />
-          </>
-        )}
-        {admin && (
-          <>
-            {browser && <Team />}
-            <AISettings />
-            <OffsiteBackups />
-            {browser && <RemoteAccess />}
-          </>
-        )}
-
-        {admin && s && (
-          <>
-            <form
-              className="card panel stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                save("domains", ["base_domain", "panel_domain", "acme_email"]);
-              }}
-            >
-              <h2>Domains</h2>
-              <label>
-                Apps domain{" "}
-                <input
-                  {...bind("base_domain")}
-                  placeholder={dashed || "example.com"}
-                />
-              </label>
-              {str("base_domain") && (
-                <p className="muted" style={{ fontSize: 13 }}>
-                  DNS:{" "}
-                  <code>
-                    A *.{str("base_domain")} → {str("public_ip") || "server IP"}
-                  </code>
-                </p>
-              )}
-              <label>
-                Dashboard domain{" "}
-                <input
-                  {...bind("panel_domain")}
-                  placeholder={dashed || "panel.example.com"}
-                />
-              </label>
-              <label>
-                Email for HTTPS certificates{" "}
-                <input
-                  type="email"
-                  {...bind("acme_email")}
-                  placeholder="you@example.com"
-                />
-              </label>
-              <div>
-                <button className="primary">
-                  {saved === "domains" ? "Saved" : "Save"}
-                </button>
-              </div>
-            </form>
-
-            <form
-              className="card panel stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                save(
-                  "alerts",
-                  [
-                    "smtp_host",
-                    "smtp_port",
-                    "smtp_user",
-                    "alert_from",
-                    "alert_to",
-                    "telegram_chat",
-                  ],
-                  filledSecrets(),
-                );
-              }}
-            >
-              <h2>Alerts</h2>
-              <label>
-                Send alerts to{" "}
-                <input
-                  type="email"
-                  multiple
-                  {...bind("alert_to")}
-                  placeholder="you@example.com"
-                />
-              </label>
-              <div className="two">
-                <label>
-                  SMTP host{" "}
-                  <input {...bind("smtp_host")} placeholder="smtp.resend.com" />
-                </label>
-                <label>
-                  Port{" "}
-                  <input
-                    {...bind("smtp_port")}
-                    placeholder="587"
-                    inputMode="numeric"
-                  />
-                </label>
-              </div>
-              <div className="two">
-                <label>
-                  SMTP user <input {...bind("smtp_user")} autoComplete="off" />
-                </label>
-                <label>
-                  SMTP password
-                  <input
-                    type="password"
-                    {...secretInput("smtp_pass")}
-                    autoComplete="new-password"
-                  />
-                </label>
-              </div>
-              <label>
-                From{" "}
-                <input
-                  {...bind("alert_from")}
-                  placeholder="alerts@example.com"
-                />
-              </label>
-              <div className="two">
-                <label>
-                  Telegram bot token{" "}
-                  <input {...secretInput("telegram_token", "123456:ABC…")} />
-                </label>
-                <label>
-                  Telegram chat{" "}
-                  <input
-                    {...bind("telegram_chat")}
-                    placeholder="-100123… or @channel"
-                    autoComplete="off"
-                  />
-                </label>
-              </div>
-              <label>
-                Slack webhook{" "}
-                <input
-                  {...secretInput(
-                    "slack_webhook",
-                    "https://hooks.slack.com/services/…",
-                  )}
-                />
-              </label>
-              <label>
-                Discord webhook{" "}
-                <input
-                  {...secretInput(
-                    "discord_webhook",
-                    "https://discord.com/api/webhooks/…",
-                  )}
-                />
-              </label>
-              <label>
-                Other webhook{" "}
-                <input {...secretInput("webhook_url", "https://…")} />
-              </label>
-              <div className="row">
-                <button className="primary">
-                  {saved === "alerts" ? "Saved" : "Save"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    api("/settings/test-alert", { method: "POST" }).then(
-                      () => flash("test"),
-                      (e) => setError(e.message),
-                    )
-                  }
-                >
-                  {saved === "test" ? "Sent" : "Send test"}
-                </button>
-              </div>
-            </form>
-
-            <section className="card panel stack">
-              <div className="spread">
-                <h2>Daily report</h2>
-                <select
-                  style={{ width: "auto" }}
-                  {...bind("daily_report")}
-                  onChange={(e) => {
-                    setS({ ...s, daily_report: e.target.value });
-                    api<ServerSettings>("/settings", {
-                      method: "PUT",
-                      body: { daily_report: e.target.value },
-                    }).then(setS, (err) => setError(err.message));
-                  }}
-                >
-                  <option value="">On, 09:00</option>
-                  <option value="off">Off</option>
-                </select>
-              </div>
-              <div>
-                <button
-                  onClick={() =>
-                    api<{ subject: string; body: string }>(
-                      "/settings/test-report",
-                      { method: "POST" },
-                    ).then(setReport, (e) => setError(e.message))
-                  }
-                >
-                  Preview
-                </button>
-              </div>
-              {report && (
-                <pre
-                  style={{
-                    background: "var(--sunken)",
-                    padding: 12,
-                    borderRadius: 6,
-                    overflow: "auto",
-                    margin: 0,
-                  }}
-                >
-                  {report.subject}
-                  {"\n\n"}
-                  {report.body}
-                </pre>
-              )}
-            </section>
-
-            <form
-              className="card panel stack"
-              onSubmit={(e) => {
-                e.preventDefault();
-                save("status", ["status_page", "status_title"]);
-              }}
-            >
-              <div className="spread">
-                <h2>Status page</h2>
-                <select style={{ width: "auto" }} {...bind("status_page")}>
-                  <option value="">Off</option>
-                  <option value="on">Public</option>
-                </select>
-              </div>
-              {str("status_page") === "on" && (
-                <>
-                  <label>
-                    Title{" "}
-                    <input
-                      {...bind("status_title")}
-                      placeholder="Status"
-                      maxLength={80}
-                    />
-                  </label>
-                  {(str("panel_domain") || dashed) && (
-                    <a
-                      href={`https://${str("panel_domain") || dashed}/status`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="ellipsis"
-                    >
-                      {(str("panel_domain") || dashed) + "/status"}
-                    </a>
-                  )}
-                </>
-              )}
-              <div>
-                <button className="primary">
-                  {saved === "status" ? "Saved" : "Save"}
-                </button>
-              </div>
-            </form>
-
-            {/* Connecting the GitHub App is a browser flow; the desktop app shows the section once connected. */}
-            {(browser || gh?.connected) && (
-              <section className="card panel stack">
-                <h2>GitHub</h2>
-                {gh?.connected ? (
-                  <div className="spread">
-                    <span className="row">
-                      <span className="dot live" />
-                      {gh.app_slug}
-                    </span>
-                    <a
-                      className="button"
-                      href={`https://github.com/settings/apps/${gh.app_slug}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Manage on GitHub
-                    </a>
-                  </div>
-                ) : (
-                  <div>
-                    <a className="button primary" href="#/new">
-                      Connect GitHub
-                    </a>
-                  </div>
-                )}
-              </section>
-            )}
-          </>
-        )}
-        {admin && <Activity />}
+function Appearance() {
+  const prefs = usePrefs()
+  return (
+    <section className="card panel stack">
+      <h2>Appearance</h2>
+      <div className="spread">
+        <span className="muted">Theme</span>
+        <div className="segmented">
+          {(['system', 'light', 'dark'] as Theme[]).map((t) => (
+            <button key={t} className={prefs.theme === t ? 'on' : undefined} onClick={() => setPrefs({ theme: t })}>
+              {t[0].toUpperCase() + t.slice(1)}
+            </button>
+          ))}
+        </div>
       </div>
-    </aside>
-  );
+      <div className="spread">
+        <span className="muted">Accent</span>
+        <div className="row">
+          {Object.entries(accents).map(([name, c]) => (
+            <button
+              key={name}
+              className={`swatch${prefs.accent === name ? ' on' : ''}`}
+              style={{ background: document.documentElement.dataset.theme === 'dark' ? c.dark : c.light, color: c.light }}
+              onClick={() => setPrefs({ accent: name })}
+              aria-label={name}
+              aria-pressed={prefs.accent === name}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="spread">
+        <span className="muted">Cards</span>
+        <div className="segmented">
+          {(['comfortable', 'compact'] as Density[]).map((d) => (
+            <button key={d} className={prefs.density === d ? 'on' : undefined} onClick={() => setPrefs({ density: d })}>
+              {d[0].toUpperCase() + d.slice(1)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <label className="check">
+        <input type="checkbox" checked={prefs.grid} onChange={(e) => setPrefs({ grid: e.target.checked })} /> Dot grid on canvas
+      </label>
+    </section>
+  )
+}
+
+function Domains({ f }: { f: SettingsForm }) {
+  const dashed = f.str('public_ip') ? f.str('public_ip').replaceAll('.', '-') + '.sslip.io' : ''
+  return (
+    <form
+      className="card panel stack"
+      onSubmit={(e) => {
+        e.preventDefault()
+        f.save('domains', ['base_domain', 'panel_domain', 'acme_email'])
+      }}
+    >
+      <label>
+        Apps domain <input {...f.bind('base_domain')} placeholder={dashed || 'example.com'} />
+      </label>
+      {f.str('base_domain') && (
+        <p className="muted" style={{ fontSize: 13 }}>
+          DNS:{' '}
+          <code>
+            A *.{f.str('base_domain')} → {f.str('public_ip') || 'server IP'}
+          </code>
+        </p>
+      )}
+      <label>
+        Dashboard domain <input {...f.bind('panel_domain')} placeholder={dashed || 'panel.example.com'} />
+      </label>
+      <label>
+        Email for HTTPS certificates <input type="email" {...f.bind('acme_email')} placeholder="you@example.com" />
+      </label>
+      <div>
+        <button className="primary">{f.saved === 'domains' ? 'Saved' : 'Save'}</button>
+      </div>
+    </form>
+  )
+}
+
+interface GitHubStatus {
+  connected: boolean
+  app_slug: string
+  installations: number[]
+}
+
+// Connecting the GitHub App needs a signed-in browser (GitHub sends its keys back to it). In the
+// desktop app the button opens this page in the browser, and this page notices when it's done.
+function GitHub({ browser }: { browser: boolean }) {
+  const [gh, setGh] = useState<GitHubStatus | null>(null)
+  const [error, setError] = useState('')
+  const [repos, setRepos] = useState<string[] | null>(null)
+  useEffect(() => {
+    if (gh?.installations.length) api<{ full_name: string }[]>('/github/repos').then((r) => setRepos(r.map((x) => x.full_name)), () => {})
+  }, [gh?.installations.length])
+  useEffect(() => {
+    const load = () => api<GitHubStatus>('/github').then(setGh, (e) => setError(e.message))
+    load()
+    if (browser) return
+    const id = setInterval(load, 5000)
+    return () => clearInterval(id)
+  }, [browser])
+  if (!gh) return error ? <p className="error">{error}</p> : null
+  const link = (url: string) => openLink(url).catch((e) => setError(e.message))
+  return (
+    <section className="card panel stack">
+      {error && <p className="error">{error}</p>}
+      {gh.connected ? (
+        <>
+          <div className="spread">
+            <span className="row">
+              <span className="dot ok" />
+              {gh.app_slug}
+            </span>
+            <button onClick={() => link(`https://github.com/settings/apps/${gh.app_slug}`)}>Manage on GitHub</button>
+          </div>
+          <div className="spread">
+            <span className="muted">{!gh.installations.length ? 'No repositories chosen yet' : repos ? `${repos.length} ${repos.length === 1 ? 'repository' : 'repositories'}` : ''}</span>
+            <button onClick={() => link(`https://github.com/apps/${gh.app_slug}/installations/new`)}>Choose repositories</button>
+          </div>
+        </>
+      ) : browser ? (
+        <div className="row wrap">
+          <button className="primary" onClick={() => connectGitHub(false).catch((e) => setError(e.message))}>
+            Connect GitHub
+          </button>
+          <button onClick={() => connectGitHub(true).catch((e) => setError(e.message))}>For other accounts or organizations</button>
+        </div>
+      ) : (
+        <div className="spread">
+          <span className="muted">Not connected</span>
+          <button className="primary" onClick={() => link('/#/settings/github')}>
+            Connect in browser
+          </button>
+        </div>
+      )}
+    </section>
+  )
 }

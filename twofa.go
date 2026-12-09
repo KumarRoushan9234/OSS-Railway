@@ -260,7 +260,7 @@ func (a *App) handleRecoverLink(w http.ResponseWriter, r *http.Request) {
 	a.db.Exec(`DELETE FROM login_tokens WHERE user_id = ? AND kind = 'mfa'`, uid)
 	a.addAlert("security", 0, "Two-factor sign-in was turned off with an email recovery link")
 	a.startSession(w, r, uid)
-	http.Redirect(w, r, "/#/settings?security=1", http.StatusSeeOther)
+	http.Redirect(w, r, "/#/settings/security?security=1", http.StatusSeeOther)
 }
 
 // publicURL is where links in emails point: the configured dashboard address, else this request's host.

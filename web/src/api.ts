@@ -194,3 +194,27 @@ export interface PanelInfo {
   updating: boolean
   backups: { id: number; file: string; size: number; created: number; note: string; offsite: string }[]
 }
+
+// dayLabel names the day of a unix time: Today, Yesterday, or "Mon, Dec 7".
+export function dayLabel(ts: number) {
+  const d = new Date(ts * 1000)
+  const today = new Date()
+  const y = new Date(today)
+  y.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return 'Today'
+  if (d.toDateString() === y.toDateString()) return 'Yesterday'
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })
+}
+
+export const clock = (ts: number) => new Date(ts * 1000).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+
+// byDay groups rows (newest first) under their day.
+export function byDay<T extends { ts: number }>(rows: T[]): [string, T[]][] {
+  const out: [string, T[]][] = []
+  for (const r of [...rows].sort((a, b) => b.ts - a.ts)) {
+    const d = dayLabel(r.ts)
+    if (out.length && out[out.length - 1][0] === d) out[out.length - 1][1].push(r)
+    else out.push([d, [r]])
+  }
+  return out
+}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"os"
 	"os/exec"
 	"path"
@@ -345,4 +346,33 @@ func validVolumePath(p string) error {
 		}
 	}
 	return nil
+}
+
+// GET /api/backups: the latest backups of every service, newest first, for the Off-site backups page.
+func (a *App) handleAllBackups(w http.ResponseWriter, r *http.Request) {
+	rows, err := a.db.Query(`SELECT b.id, b.service_id, COALESCE(s.name, ''), b.size, b.status, b.created, b.note, b.offsite
+		FROM backups b LEFT JOIN services s ON s.id = b.service_id ORDER BY b.id DESC LIMIT 200`)
+	if err != nil {
+		serverError(w, a, err)
+		return
+	}
+	defer rows.Close()
+	type row struct {
+		ID      int64  `json:"id"`
+		Service int64  `json:"service_id"`
+		Name    string `json:"service"`
+		Size    int64  `json:"size"`
+		Status  string `json:"status"`
+		Created int64  `json:"created"`
+		Note    string `json:"note"`
+		Offsite string `json:"offsite"`
+	}
+	out := []row{}
+	for rows.Next() {
+		var b row
+		if rows.Scan(&b.ID, &b.Service, &b.Name, &b.Size, &b.Status, &b.Created, &b.Note, &b.Offsite) == nil {
+			out = append(out, b)
+		}
+	}
+	writeJSON(w, out)
 }

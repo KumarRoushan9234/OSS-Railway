@@ -12,6 +12,7 @@ import { SettingsPanel } from './panels/SettingsPanel'
 import { ServerPanel } from './panels/ServerPanel'
 import { ServerStats } from './panels/ServerStats'
 import { AdoptDialog } from './panels/Adopt'
+import { openLink, setDesktop } from './desktop'
 
 export function App() {
   const [me, setMe] = useState<Me | null>(null)
@@ -27,6 +28,7 @@ export function App() {
   // In the desktop app the dashboard runs on an API token: a read token only looks, and sign-in
   // security stays in the browser.
   const role = me.user.token === 'read' ? 'viewer' : me.user.role
+  setDesktop(!!me.user.token)
   return <Shell role={role} browser={!me.user.token} onSignOut={() => api('/logout', { method: 'POST' }).then(load)} />
 }
 
@@ -241,6 +243,19 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
   const [statsOpen, setStatsOpen] = useState(false)
   const [toast, setToast] = useState<{ text: string; action?: { label: string; run: () => void } } | null>(null)
 
+  // In the desktop app, links to other sites open in the system browser, not in the app's window.
+  useEffect(() => {
+    if (browser) return
+    const onClick = (e: MouseEvent) => {
+      const a = (e.target as HTMLElement).closest?.('a[target="_blank"]') as HTMLAnchorElement | null
+      if (!a?.href) return
+      e.preventDefault()
+      openLink(a.href).catch((err) => setToast({ text: (err as Error).message }))
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [browser])
+
   useEffect(() => {
     if (!toast) return
     const t = setTimeout(() => setToast(null), 6000)
@@ -301,8 +316,19 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
   const commands: Command[] = [
     { id: 'new', label: 'New service', icon: 'plus', hint: 'N', group: 'Actions', run: () => (close(), go('/new')) },
     { id: 'settings', label: 'Settings', icon: 'settings', group: 'Actions', run: () => (close(), go('/settings')) },
+    ...(role === 'admin'
+      ? [
+          ['alerts', 'Alerts'],
+          ['activity', 'Activity'],
+          ['report', 'Daily report'],
+          ['status', 'Status page'],
+          ['backups', 'Off-site backups'],
+          ['access', 'Remote access and tunnels'],
+          ['github', 'GitHub'],
+        ].map(([id, label]) => ({ id: 'settings-' + id, label, icon: 'settings', group: 'Settings', run: () => (close(), go('/settings/' + id)) }))
+      : []),
     { id: 'server', label: 'Server: ports and containers', icon: 'server', group: 'Actions', run: () => (close(), go('/server')) },
-    ...(browser ? [{ id: 'security', label: 'Two-factor sign-in and API tokens', icon: 'shield', group: 'Actions', run: () => (close(), go('/settings')) }] : []),
+    { id: 'security', label: 'Two-factor sign-in and API tokens', icon: 'shield', group: 'Actions', run: () => (close(), go('/settings/security')) },
     ...(['light', 'dark', 'system'] as const).map((t) => ({ id: 'theme-' + t, label: `Theme: ${t}`, icon: 'sun', group: 'Actions', run: () => (setPrefs({ theme: t }), close()) })),
     ...(browser ? [{ id: 'signout', label: 'Sign out', icon: 'logout', group: 'Actions', run: onSignOut }] : []),
     ...(services ?? []).map((s) => ({ id: 's' + s.id, label: s.name, icon: kindIcon(s.source), hint: s.status, group: 'Services', run: () => (close(), go(`/s/${s.id}`)) })),
@@ -398,9 +424,9 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
       ) : null}
       {statsOpen && <ServerStats onClose={() => setStatsOpen(false)} />}
 
-      {selected && <ServicePanel key={selected.id} service={selected} services={services ?? []} tab={parts[2] || 'deployments'} first={query.has('first')} onChange={reloadServices} />}
+      {selected && <ServicePanel key={selected.id} service={selected} services={services ?? []} tab={parts[2] || 'deployments'} first={query.has('first')} admin={role === 'admin'} onChange={reloadServices} />}
       {parts[0] === 'server' && <ServerPanel admin={role === 'admin'} browser={browser} onAdopt={setAdoptPick} />}
-      {parts[0] === 'settings' && <SettingsPanel admin={role === 'admin'} browser={browser} security={query.has('security')} />}
+      {parts[0] === 'settings' && <SettingsPanel admin={role === 'admin'} browser={browser} section={parts[1]} services={services ?? []} highlight={query.has('security')} />}
       {parts[0] === 'new' && role !== 'viewer' && <NewService onClose={() => go('/')} onCreated={reloadServices} />}
       {adoptPick && <AdoptDialog container={adoptPick} all={externals ?? []} onClose={() => setAdoptPick(null)} onDone={afterAdopt} />}
       {palette && (

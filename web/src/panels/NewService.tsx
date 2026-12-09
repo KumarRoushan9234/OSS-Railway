@@ -3,6 +3,7 @@ import { api, type Service } from '../api'
 import { go } from '../hooks'
 import { CommandList, matches, Modal, type Command } from '../components/Command'
 import { Icon } from '../components/ui'
+import { inDesktop, openLink } from '../desktop'
 
 interface GitHub {
   connected: boolean
@@ -41,7 +42,7 @@ function slug(s: string) {
 
 // Submits GitHub's App Manifest form: the user clicks "Create" on github.com, keys come back to the panel.
 // A private app can only be installed by the account that creates it; a public one by any account or organization.
-async function connectGitHub(anyAccount: boolean) {
+export async function connectGitHub(anyAccount: boolean) {
   const { action, manifest } = await api<{ action: string; manifest: string }>('/github/manifest' + (anyAccount ? '?public=1' : ''))
   const form = document.createElement('form')
   form.method = 'POST'
@@ -122,12 +123,15 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
     commands.push({ id: 'paste-image', label: `Deploy ${q}`, icon: 'box', hint: 'Docker image', run: () => create({ name: slug(q.split('/').pop()!), source: 'image', image: q }) })
 
   // Like every other entry these follow the search, so Enter never starts GitHub by surprise.
-  if (gh && !gh.connected) {
+  // GitHub sends the new app's keys back to a signed-in browser, so the desktop app connects there.
+  if (gh && !gh.connected && inDesktop()) {
+    if (matches('Connect GitHub', q)) commands.push({ id: 'gh', label: 'Connect GitHub', icon: 'github', group: 'Deploy', hint: 'in your browser', run: () => openLink('/#/settings/github').catch((e) => setError(e.message)) })
+  } else if (gh && !gh.connected) {
     if (matches('Connect GitHub', q)) commands.push({ id: 'gh', label: 'Connect GitHub', icon: 'github', group: 'Deploy', hint: 'your account', run: () => connectGitHub(false).catch((e) => setError(e.message)) })
     if (matches('Connect GitHub for other accounts', q))
       commands.push({ id: 'gh-any', label: 'Connect GitHub for other accounts', icon: 'github', group: 'Deploy', hint: 'any account or org', run: () => connectGitHub(true).catch((e) => setError(e.message)) })
   } else if (gh && !gh.installations?.length && matches('Choose GitHub repositories', q))
-    commands.push({ id: 'gh', label: 'Choose GitHub repositories', icon: 'github', group: 'Deploy', hint: 'as the app owner', run: () => (location.href = `https://github.com/apps/${gh.app_slug}/installations/new`) })
+    commands.push({ id: 'gh', label: 'Choose GitHub repositories', icon: 'github', group: 'Deploy', hint: 'as the app owner', run: () => openLink(`https://github.com/apps/${gh.app_slug}/installations/new`) })
   for (const c of [
     { id: 'git', label: 'Public Git URL', icon: 'git' },
     { id: 'image', label: 'Docker image', icon: 'box' },
@@ -155,7 +159,7 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
       run: () => create({ name: slug(r.full_name), source: 'github', repo: r.full_name, branch: r.default_branch }),
     })
   if (gh?.installations?.length)
-    commands.push({ id: 'gh-add', label: 'Add more repositories on GitHub', icon: 'external', group: 'GitHub repositories', run: () => window.open(`https://github.com/apps/${gh.app_slug}/installations/new`, '_blank', 'noopener') })
+    commands.push({ id: 'gh-add', label: 'Add more repositories on GitHub', icon: 'external', group: 'GitHub repositories', run: () => openLink(`https://github.com/apps/${gh.app_slug}/installations/new`) })
 
   if (gh?.connected && matches('Disconnect GitHub', q))
     commands.push({

@@ -15,6 +15,7 @@ use serde_json::{json, Value};
 use std::{fs, path::PathBuf, time::Duration};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+mod ports;
 mod proxy;
 mod tray;
 mod update;

@@ -71,6 +71,13 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("POST /api/deployments/{id}/rollback", a.auth(a.handleRollback))
 	m.HandleFunc("GET /api/metrics/host", a.auth(a.handleHostMetrics))
 	m.HandleFunc("GET /api/alerts", a.auth(a.handleAlerts))
+	m.HandleFunc("GET /api/backups", a.auth(a.handleAllBackups))
+	m.HandleFunc("GET /api/report", a.admin(a.handleReportPreview))
+	m.HandleFunc("GET /api/tunnels", a.admin(a.handleServiceTunnels))
+	m.HandleFunc("GET /api/services/{id}/tunnel", a.admin(a.handleServiceTunnel))
+	m.HandleFunc("POST /api/services/{id}/tunnel", a.admin(a.handleStartServiceTunnel))
+	m.HandleFunc("DELETE /api/services/{id}/tunnel", a.admin(a.handleStopServiceTunnel))
+	m.HandleFunc("GET /api/services/{id}/connect", a.admin(a.handleConnect))
 	m.HandleFunc("GET /api/settings", a.admin(a.handleGetSettings))
 	m.HandleFunc("PUT /api/settings", a.admin(a.handlePutSettings))
 	m.HandleFunc("POST /api/settings/test-alert", a.admin(a.handleTestAlert))
@@ -900,6 +907,7 @@ func (a *App) handleHostMetrics(w http.ResponseWriter, r *http.Request) {
 }
 
 type alertView struct {
+	ID      int64  `json:"id"`
 	TS      int64  `json:"ts"`
 	Kind    string `json:"kind"`
 	Service int64  `json:"service_id"`
@@ -908,21 +916,21 @@ type alertView struct {
 
 func (a *App) recentAlerts(limit int) []alertView {
 	out := []alertView{}
-	rows, err := a.db.Query(`SELECT ts, kind, service_id, message FROM alerts ORDER BY id DESC LIMIT ?`, limit)
+	rows, err := a.db.Query(`SELECT id, ts, kind, service_id, message FROM alerts ORDER BY id DESC LIMIT ?`, limit)
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var v alertView
-		rows.Scan(&v.TS, &v.Kind, &v.Service, &v.Message)
+		rows.Scan(&v.ID, &v.TS, &v.Kind, &v.Service, &v.Message)
 		out = append(out, v)
 	}
 	return out
 }
 
 func (a *App) handleAlerts(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, a.recentAlerts(100))
+	writeJSON(w, a.recentAlerts(500))
 }
 
 func (a *App) handleOverview(w http.ResponseWriter, r *http.Request) {
@@ -1172,6 +1180,18 @@ func (a *App) handleTestAlert(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, results)
+}
+
+// GET /api/report: today's report as it would be sent, without sending it.
+func (a *App) handleReportPreview(w http.ResponseWriter, r *http.Request) {
+	subject, body := a.report(24 * time.Hour)
+	writeJSON(w, map[string]any{
+		"subject":   subject,
+		"body":      body,
+		"on":        a.setting("daily_report") != "off",
+		"email":     a.setting("smtp_host") != "" && a.setting("alert_to") != "",
+		"last_sent": a.setting("last_report_day"),
+	})
 }
 
 func (a *App) handleTestReport(w http.ResponseWriter, r *http.Request) {

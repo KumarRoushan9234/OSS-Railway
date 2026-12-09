@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api } from '../api'
+import { ago, api, bytes, type Service } from '../api'
+import { inDesktop, openLink } from '../desktop'
+import { usePoll } from '../hooks'
+import { LocalTunnel, PublicTunnel, useLocalPorts } from './Tunnels'
 
 type Settings = Record<string, string | boolean>
 
@@ -131,15 +134,12 @@ export function OffsiteBackups() {
       }}
     >
       <div className="spread">
-        <h2>Off-site backups</h2>
+        <h2>Storage</h2>
         <span className="row muted" style={{ fontSize: 13 }}>
           <span className={`dot ${s.s3_secret_set && str('s3_bucket') ? 'ok' : ''}`} />
           {s.s3_secret_set && str('s3_bucket') ? 'On' : 'Off'}
         </span>
       </div>
-      <p className="muted" style={{ fontSize: 13 }}>
-        Every backup is also copied to S3-compatible storage, so a lost server does not take its backups with it.
-      </p>
       <label>
         Endpoint <input {...bind('s3_endpoint')} placeholder="https://<account>.r2.cloudflarestorage.com" />
       </label>
@@ -220,7 +220,7 @@ export function RemoteAccess() {
   return (
     <section className="card panel stack">
       <div className="spread">
-        <h2>Remote access</h2>
+        <h2>Dashboard tunnel</h2>
         <span className="row muted" style={{ fontSize: 13 }}>
           <span className={`dot ${t.running ? 'ok' : ''}`} />
           {t.running ? 'On' : 'Off'}
@@ -279,5 +279,151 @@ export function RemoteAccess() {
         </div>
       )}
     </section>
+  )
+}
+
+interface BackupRow {
+  id: number
+  service_id: number
+  service: string
+  size: number
+  status: string
+  created: number
+  note: string
+  offsite: string
+}
+
+// Off-site backups: where copies go, and every recent backup with whether its copy made it.
+export function BackupsPage() {
+  const [rows] = usePoll(() => api<BackupRow[]>('/backups'), 30000)
+  const done = (rows ?? []).filter((b) => b.status === 'ok')
+  const copied = done.filter((b) => b.offsite === 'ok').length
+  const failed = done.filter((b) => b.offsite && b.offsite !== 'ok').length
+  const total = done.reduce((n, b) => n + b.size, 0)
+  return (
+    <>
+      <OffsiteBackups />
+      <section className="stack" style={{ gap: 8 }}>
+        <h2>Recent backups</h2>
+        <div className="tiles">
+          <div className="card tile">
+            <span className="muted">Backups</span>
+            <b>{done.length}</b>
+          </div>
+          <div className="card tile">
+            <span className="muted">Copied off-site</span>
+            <b>
+              {copied}
+              {failed > 0 && <span style={{ color: 'var(--danger)', fontSize: 14 }}> · {failed} failed</span>}
+            </b>
+          </div>
+          <div className="card tile">
+            <span className="muted">Size</span>
+            <b>{bytes(total)}</b>
+          </div>
+        </div>
+        <div className="card table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Service</th>
+                <th>When</th>
+                <th className="hide-sm">Size</th>
+                <th>Off-site</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows?.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="muted">
+                    No backups yet. Databases and apps with a volume have a Backups tab.
+                  </td>
+                </tr>
+              )}
+              {rows?.map((b) => (
+                <tr key={b.id} className="clickable" onClick={() => (location.hash = `/s/${b.service_id}/backups`)}>
+                  <td>
+                    <span className="row" style={{ gap: 6 }}>
+                      <span className={`dot ${b.status === 'ok' ? 'ok' : b.status === 'failed' ? 'failed' : 'deploying'}`} />
+                      <span className="ellipsis">{b.service || 'deleted service'}</span>
+                    </span>
+                  </td>
+                  <td className="nowrap" title={new Date(b.created * 1000).toLocaleString()}>
+                    {ago(b.created)}
+                    {b.note && <span className="faint hide-sm"> · {b.note}</span>}
+                  </td>
+                  <td className="hide-sm faint">{b.size ? bytes(b.size) : '–'}</td>
+                  <td>
+                    {b.offsite === 'ok' ? (
+                      <span style={{ color: 'var(--accent)' }}>Copied</span>
+                    ) : b.offsite ? (
+                      <span className="ellipsis" style={{ color: 'var(--danger)', display: 'block' }} title={b.offsite}>
+                        {b.offsite}
+                      </span>
+                    ) : (
+                      <span className="faint">Not copied</span>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </>
+  )
+}
+
+// A page a token can't use: in the desktop app it opens in the browser, signed in as you.
+export function InBrowser({ title, path }: { title: string; path: string }) {
+  const [error, setError] = useState('')
+  return (
+    <section className="card panel stack">
+      <div className="spread">
+        <h2>{title}</h2>
+        <button className="primary" onClick={() => openLink(path).catch((e) => setError(e.message))}>
+          Open in browser
+        </button>
+      </div>
+      {error && <p className="error">{error}</p>}
+    </section>
+  )
+}
+
+// Remote access: the dashboard through a Cloudflare tunnel, each app's own public tunnel, and (in
+// the desktop app) ports on this computer that reach services on the server.
+export function RemoteAccessPage({ browser, services }: { browser: boolean; services: Service[] }) {
+  const [error, setError] = useState('')
+  const [ports, reload] = useLocalPorts()
+  const apps = services.filter((s) => s.kind === 'app' && !s.parent_id)
+  return (
+    <>
+      {error && <p className="error">{error}</p>}
+      {browser ? <RemoteAccess /> : <InBrowser title="Dashboard tunnel" path="/#/settings/access" />}
+      <section className="stack" style={{ gap: 8 }}>
+        <h2>App tunnels</h2>
+        <div className="card list">
+          {apps.length === 0 && <p className="item muted">No apps yet</p>}
+          {apps.map((s) => (
+            <div key={s.id} className="item">
+              <PublicTunnel s={s} label={s.name} onError={setError} />
+            </div>
+          ))}
+        </div>
+      </section>
+      {inDesktop() && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h2>Connect from this computer</h2>
+          <div className="card list">
+            {services.length === 0 && <p className="item muted">No services yet</p>}
+            {services.map((s) => (
+              <div key={s.id} className="item">
+                <LocalTunnel s={s} label={s.name} open={ports.find((p) => p.service === s.id)} onChange={reload} onError={setError} />
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </>
   )
 }

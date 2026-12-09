@@ -22,5 +22,5 @@ Self-hosted Railway-like PaaS. One Go binary (API + embedded dashboard) that dri
 - Never put secrets in logs. Env values are encrypted with the key in `<data>/secret.key`
 - Shell out with `exec.Command(name, args...)` only — never a shell string
 - Audit: every non-GET `/api` request is logged by middleware; never log request bodies
-- Security routes (tokens, 2FA, passkeys, password) use `authSession` and team, tunnel and GitHub App setup use `adminSession` (browser only); `auth` and `admin` also accept API tokens (the desktop app runs the dashboard on a token)
+- Security routes (tokens, 2FA, passkeys, password) use `authSession` and team, the dashboard tunnel and GitHub App setup use `adminSession` (browser only); `auth` and `admin` also accept API tokens (the desktop app runs the dashboard on a token). App tunnels and local connections (`apptunnels.go`) are `admin`; the desktop proxy adds `/__ossr/browser` and `/__ossr/ports`
 - Docs: `docs/PRD.md`, `docs/RESEARCH.md`, `docs/ROADMAP.md`; website in `site/`

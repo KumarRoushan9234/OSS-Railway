@@ -104,7 +104,7 @@ export function Explain({ serviceId, deployment }: { serviceId: number; deployme
       </div>
       {error && (
         <p className="error">
-          {error} {error.includes('Settings') && <a href="#/settings">Open Settings</a>}
+          {error} {error.includes('Settings') && <a href="#/settings/ai">Open Settings</a>}
         </p>
       )}
       {answer && <div style={{ whiteSpace: 'pre-wrap', padding: 12, background: 'var(--accent-soft)', borderRadius: 8, fontSize: 13, lineHeight: 1.6 }}>{answer}</div>}

@@ -54,7 +54,8 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **Sign-in security**: two-factor with any authenticator app, recovery codes, an emailed link if you lose your phone, passkeys, password change, audit log of every change
 - **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 35 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables, limits, volumes, cron jobs, uptime checks and alert rules, restore backups, create apps from templates, import Compose files, turn on pull request previews, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
 - **AI log analysis**: "Explain with AI" on failed deploys, using Ollama on your own machine or any OpenAI-compatible API
-- **Remote access** through a Cloudflare Tunnel: no public IP or open ports needed
+- **Remote access and tunnels**: the dashboard through a Cloudflare Tunnel with no public IP or open ports; any app at its own `https://<words>.trycloudflare.com` address in one click; and, in the desktop app, a port on your computer that reaches any service on the server (open the database in TablePlus or `psql` without publishing it)
+- **Settings as pages**: Alerts (channels and full history), Daily report (today's report, send now), Status page (with every app's uptime), Off-site backups (storage and every backup's copy), Activity (search, filters, details) each have their own page
 - **Desktop app** (Windows, Linux) to manage many servers from your computer
 
 Everything stays on your server: one Go binary, one SQLite file, no telemetry.
@@ -120,7 +121,7 @@ sh scripts/check.sh
 
 ## Desktop app
 
-`desktop/` is a [Tauri](https://tauri.app) app. Add each server with its dashboard address and an API token (Settings → API tokens); tokens are kept in your system keychain. "Open dashboard" shows the server's full dashboard in the same window, already signed in (the back arrow returns to your servers): the app serves it on a private local address and adds the token to each request, so the page never sees it. With an admin's full-access token you control everything except sign-in security (password, two-factor, passkeys, API tokens), the team and remote access, which stay in the browser. Closing the window keeps the app in the tray, where it notifies you of new alerts from every server.
+`desktop/` is a [Tauri](https://tauri.app) app. Add each server with its dashboard address and an API token (Settings → API tokens); tokens are kept in your system keychain. "Open dashboard" shows the server's full dashboard in the same window, already signed in (the back arrow returns to your servers): the app serves it on a private local address and adds the token to each request, so the page never sees it. With an admin's full-access token you control everything except sign-in security (password, two-factor, passkeys, API tokens), the team, the dashboard tunnel and connecting GitHub: those pages have an "Open in browser" button, and links to other sites open in your browser too. In Settings → Remote access (or a service's Settings tab), "Connect" opens a port on 127.0.0.1 that reaches the service on the server, through the panel over HTTPS. Closing the window keeps the app in the tray, where it notifies you of new alerts from every server.
 
 ```bash
 cd web && npm ci && npm run build   # the app bundles the dashboard

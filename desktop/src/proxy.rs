@@ -7,6 +7,10 @@
 // SameSite=Strict, HttpOnly cookie. Other sites in a browser can't send that cookie, and a Host
 // check stops DNS rebinding. The dashboard opens in the app's main window; its back button posts
 // to /__ossr/back, which takes the window back to the list of servers.
+//
+// Two more things only the app can do for the page: /__ossr/browser opens a link in the system
+// browser (GitHub, and the sign-in pages a token can't use), and /__ossr/ports opens local
+// connections to services (ports.rs).
 use axum::{
     body::{to_bytes, Body},
     extract::{Request, State},
@@ -27,6 +31,8 @@ const CSP: &str = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src
 pub type OnBack = Arc<dyn Fn() + Send + Sync>;
 
 struct Proxy {
+    ports: crate::ports::Ports,
+    target: crate::ports::Target,
     base: String,
     on_back: OnBack,
     token: String,
@@ -53,7 +59,14 @@ impl Proxies {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.map_err(|e| e.to_string())?;
         let port = listener.local_addr().map_err(|e| e.to_string())?.port();
         let secret = random_hex(32)?;
+        let target = crate::ports::Target {
+            base: base.to_string(),
+            token: token.to_string(),
+            client: reqwest::Client::builder().http1_only().connect_timeout(Duration::from_secs(15)).build().map_err(|e| e.to_string())?,
+        };
         let state = Arc::new(Proxy {
+            ports: Default::default(),
+            target,
             base: base.to_string(),
             on_back,
             token: token.to_string(),
@@ -127,10 +140,81 @@ async fn handle(State(p): State<Arc<Proxy>>, req: Request) -> Response {
         (p.on_back)();
         return StatusCode::NO_CONTENT.into_response();
     }
+    if path == "/__ossr/browser" && req.method() == Method::POST {
+        return browser(&p, req).await;
+    }
+    if path == "/__ossr/ports" {
+        return ports(&p, req).await;
+    }
     if path.starts_with("/api/") {
         return forward(&p, req).await;
     }
     asset(&path)
+}
+
+async fn json_body(req: Request) -> Option<serde_json::Value> {
+    let is_json = req.headers().get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"application/json"));
+    let body = to_bytes(req.into_body(), 64 << 10).await.ok()?;
+    if is_json { serde_json::from_slice(&body).ok() } else { None }
+}
+
+/// The link to open: an http(s) URL, or a path on the server ("/#/settings/github").
+fn browser_url(base: &str, link: &str) -> Option<String> {
+    let full = if link.starts_with('/') && !link.starts_with("//") { format!("{base}{link}") } else { link.to_string() };
+    let u = url::Url::parse(&full).ok()?;
+    matches!(u.scheme(), "http" | "https").then(|| u.to_string())
+}
+
+/// POST /__ossr/browser {url}: opens the link in the system browser.
+async fn browser(p: &Proxy, req: Request) -> Response {
+    let Some(link) = json_body(req).await.and_then(|v| v["url"].as_str().map(String::from)) else {
+        return error(StatusCode::BAD_REQUEST, "url missing");
+    };
+    let Some(url) = browser_url(&p.base, &link) else { return error(StatusCode::BAD_REQUEST, "only web links open in the browser") };
+    match open_in_browser(&url) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, &format!("could not open the browser: {e}")),
+    }
+}
+
+fn open_in_browser(url: &str) -> std::io::Result<()> {
+    #[cfg(target_os = "windows")]
+    let mut cmd = std::process::Command::new("rundll32");
+    #[cfg(target_os = "windows")]
+    cmd.args(["url.dll,FileProtocolHandler", url]);
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "macos")]
+    cmd.arg(url);
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut cmd = std::process::Command::new("xdg-open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    cmd.arg(url);
+    cmd.spawn().map(|_| ())
+}
+
+/// GET lists local connections, POST {service, port} opens one, DELETE ?service=<id> closes it.
+async fn ports(p: &Proxy, req: Request) -> Response {
+    let json = |v: serde_json::Value| ([(header::CONTENT_TYPE, "application/json")], v.to_string()).into_response();
+    match req.method().clone() {
+        Method::GET => json(serde_json::json!(p.ports.list())),
+        Method::POST => {
+            let Some(v) = json_body(req).await else { return error(StatusCode::BAD_REQUEST, "invalid request body") };
+            let Some(service) = v["service"].as_i64() else { return error(StatusCode::BAD_REQUEST, "service missing") };
+            let preferred = v["port"].as_u64().and_then(|n| u16::try_from(n).ok()).unwrap_or(0);
+            match p.ports.open(p.target.clone(), service, preferred).await {
+                Ok(port) => json(serde_json::json!(port)),
+                Err(e) => error(StatusCode::BAD_GATEWAY, &e),
+            }
+        }
+        Method::DELETE => {
+            let service = req.uri().query().and_then(|q| q.strip_prefix("service=")).and_then(|s| s.parse().ok());
+            let Some(service) = service else { return error(StatusCode::BAD_REQUEST, "service missing") };
+            p.ports.close(service);
+            StatusCode::NO_CONTENT.into_response()
+        }
+        _ => error(StatusCode::METHOD_NOT_ALLOWED, "method not allowed"),
+    }
 }
 
 async fn forward(p: &Proxy, req: Request) -> Response {
@@ -203,6 +287,16 @@ mod tests {
         h.insert(header::COOKIE, HeaderValue::from_static("a=1; ossr_desktop=s3cret; b=2"));
         assert_eq!(cookie(&h).as_deref(), Some("s3cret"));
         assert_eq!(random_hex(32).unwrap().len(), 64);
+    }
+
+    #[test]
+    fn links_for_the_browser() {
+        let base = "https://panel.example.com";
+        assert_eq!(browser_url(base, "/#/settings/github").as_deref(), Some("https://panel.example.com/#/settings/github"));
+        assert_eq!(browser_url(base, "https://github.com/apps/x").as_deref(), Some("https://github.com/apps/x"));
+        assert_eq!(browser_url(base, "//evil.example"), None);
+        assert_eq!(browser_url(base, "file:///C:/Windows"), None);
+        assert_eq!(browser_url(base, "javascript:alert(1)"), None);
     }
 
     /// A fake panel behind the proxy: the dashboard and its API work with the cookie, and nothing

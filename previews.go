@@ -127,6 +127,7 @@ func (a *App) deleteService(ctx context.Context, s *Service) {
 			a.removeContainer(ctx, strings.TrimPrefix(name, "/"))
 		}
 	}
+	removeContainerQuiet(ctx, serviceTunnelName(s.ID))
 	if s.IsDatabase() {
 		docker(ctx, "volume", "rm", dbVolume(s))
 	} else if s.Volume != "" {

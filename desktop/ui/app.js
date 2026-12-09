@@ -65,7 +65,7 @@ async function render() {
   const open = document.querySelector('.svc[data-open]')?.dataset.svc
   $('#main').innerHTML = `
     <div class="spread">
-      <div class="stack" style="gap:4px"><h1>${esc(s.name)}</h1><span class="faint">${esc(s.url)}</span></div>
+      <div class="stack" style="gap:4px;min-width:0"><h1 class="ellipsis">${esc(s.name)}</h1><span class="faint ellipsis">${esc(s.url)}</span></div>
       <div class="row"><button id="dash" class="primary">Open dashboard</button><button id="remove" class="ghost">Remove</button></div>
     </div>
     <section class="tiles">
@@ -78,10 +78,12 @@ async function render() {
       <h2>Services</h2>
       <div class="card">${services.map((v) => `
         <div class="svc" data-svc="${v.id}">
-          <div class="spread">
-            <span class="row"><span class="dot ${esc(v.status)}"></span><b>${esc(v.name)}</b><span class="faint">${esc(v.source)} · ${esc(v.status)}</span></span>
+          <div class="svc-head">
+            <div class="svc-name">
+              <span class="row nowrap"><span class="dot ${esc(v.status)}"></span><b class="ellipsis">${esc(v.name)}</b><span class="faint nowrap">${esc(v.source)} · ${esc(v.status)}</span></span>
+              ${v.urls[0] ? `<span class="faint mono ellipsis" title="${esc(v.urls[0])}">${esc(v.urls[0].replace(/^https?:\/\//, ''))}</span>` : ''}
+            </div>
             <span class="row">
-              ${v.urls[0] ? `<span class="faint mono">${esc(v.urls[0])}</span>` : ''}
               <button data-act="logs">Logs</button>
               <button data-act="analyze">Analyze</button>
               ${v.kind === 'app' ? '<button data-act="deploy">Deploy</button>' : ''}

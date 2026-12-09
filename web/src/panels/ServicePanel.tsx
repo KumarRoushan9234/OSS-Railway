@@ -3,6 +3,7 @@ import { ago, api, bytes, duration, formatEnv, parseEnv, sourceLabel, urlKey, ty
 import { go, useFlash, usePoll } from '../hooks'
 import { Icon, kindIcon, Logs, Sparkline } from '../components/ui'
 import { Explain, LogSearch } from '../components/LogSearch'
+import { ServiceTunnels } from './Tunnels'
 
 interface CronJob {
   id: number
@@ -46,7 +47,7 @@ interface Backup {
 const active = ['queued', 'building', 'deploying']
 
 // Side panel for one service, over the canvas. Tabs live in the URL: #/s/12/logs
-export function ServicePanel({ service: s, services, tab, first, onChange }: { service: Service; services: Service[]; tab: string; first: boolean; onChange: () => void }) {
+export function ServicePanel({ service: s, services, tab, first, admin, onChange }: { service: Service; services: Service[]; tab: string; first: boolean; admin: boolean; onChange: () => void }) {
   const [error, setError] = useState('')
   const [openLog, setOpenLog] = useState<number | null>(null)
   const [deployments, reloadDeployments] = usePoll(() => api<Deployment[]>(`/services/${s.id}/deployments`), 4000, [s.id])
@@ -93,8 +94,8 @@ export function ServicePanel({ service: s, services, tab, first, onChange }: { s
               <span className={`dot ${s.status}`} title={s.status} />
             </div>
             {s.urls.map((u) => (
-              <a key={u} className="row ellipsis" style={{ color: 'var(--accent)', fontSize: 13, gap: 4 }} href={u} target="_blank" rel="noreferrer">
-                {u.replace(/^https?:\/\//, '')} <Icon name="external" size={12} />
+              <a key={u} className="row" style={{ color: 'var(--accent)', fontSize: 13, gap: 4, minWidth: 0 }} href={u} target="_blank" rel="noreferrer" title={u}>
+                <span className="ellipsis">{u.replace(/^https?:\/\//, '')}</span> <Icon name="external" size={12} />
               </a>
             ))}
           </div>
@@ -184,7 +185,7 @@ export function ServicePanel({ service: s, services, tab, first, onChange }: { s
         {tab === 'metrics' && <Metrics s={s} onError={setError} onChange={onChange} />}
         {tab === 'backups' && <Backups s={s} onError={setError} />}
         {tab === 'cron' && <Cron s={s} onError={setError} />}
-        {tab === 'settings' && <Settings s={s} onError={setError} onChange={onChange} />}
+        {tab === 'settings' && <Settings s={s} admin={admin} onError={setError} onChange={onChange} />}
       </div>
     </aside>
   )
@@ -590,7 +591,7 @@ function Usage({ s, onApply }: { s: Service; onApply: (cpu: number, memory: numb
   )
 }
 
-function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) => void; onChange: () => void }) {
+function Settings({ s, admin, onError, onChange }: { s: Service; admin: boolean; onError: (e: string) => void; onChange: () => void }) {
   const [form, setForm] = useState(() => ({
     branch: s.branch,
     root_dir: s.root_dir,
@@ -705,6 +706,7 @@ function Settings({ s, onError, onChange }: { s: Service; onError: (e: string) =
           <button className="primary">{saved === 'saved' ? 'Saved' : saved || 'Save'}</button>
         </div>
       </form>
+      <ServiceTunnels s={s} admin={admin} onError={onError} />
       {isExt ? (
         <div className="card panel stack">
           <h2>Stop managing {s.name}</h2>

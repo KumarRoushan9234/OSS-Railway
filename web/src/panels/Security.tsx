@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import qrcode from 'qrcode-generator'
-import { ago, api } from '../api'
+import { ago, api, byDay, clock } from '../api'
 import { addPasskey, passkeysSupported } from '../passkey'
 
 // Black-on-white QR (scanners need the contrast) drawn as one SVG path.
@@ -485,6 +485,21 @@ function describe(e: AuditEntry) {
     [/^ai\/test$/, 'Tested AI endpoint'],
     [/^settings/, 'Changed settings'],
     [/^tunnel/, method === 'DELETE' ? 'Stopped remote access' : 'Started remote access'],
+    [/^services\/\d+\/tunnel$/, (method === 'DELETE' ? 'Stopped the public tunnel of' : 'Started a public tunnel for') + t],
+    [/^services\/\d+\/stop$/, 'Stopped' + t],
+    [/^services\/\d+\/start$/, 'Started' + t],
+    [/^services\/\d+\/cron$/, 'Added a cron job to' + t],
+    [/^services\/\d+\/backups\/\d+\/restore$/, 'Restored a backup of' + t],
+    [/^cron\/\d+\/run$/, 'Ran a cron job'],
+    [/^cron\//, method === 'DELETE' ? 'Deleted a cron job' : 'Changed a cron job'],
+    [/^panel\/update$/, 'Updated the panel'],
+    [/^panel\/backups$/, 'Backed up the panel'],
+    [/^team/, 'Changed the team'],
+    [/^join$/, 'Joined the team'],
+    [/^compose$/, 'Imported a Compose file'],
+    [/^templates\//, 'Created a service from a template'],
+    [/^adopt$/, 'Adopted a container'],
+    [/^github/, method === 'DELETE' ? 'Disconnected GitHub' : 'Connected GitHub'],
     [/^services\/\d+\/deploy$/, 'Deployed' + t],
     [/^services\/\d+\/restart$/, 'Restarted' + t],
     [/^services\/\d+\/env$/, 'Changed variables of' + t],
@@ -495,13 +510,27 @@ function describe(e: AuditEntry) {
     [/^deployments\/\d+\/rollback$/, 'Rolled back'],
   ]
   if (e.action.startsWith('MCP ')) return 'AI agent: ' + e.action.slice(4) + t
+  if (e.action.startsWith('CONNECT ')) return 'Connected from the desktop app to' + t
   for (const [re, label] of rules) if (re.test(p)) return label
   return e.action
 }
 
+const activityFilters: { label: string; test: (e: AuditEntry) => boolean }[] = [
+  { label: 'All', test: () => true },
+  { label: 'Deploys', test: (e) => /\/(deploy|rollback|restart|start|stop)$/.test(e.action) },
+  { label: 'Changes', test: (e) => /^(POST|PUT|PATCH|DELETE) \/api\/(services|settings|cron|compose|templates|adopt|panel|github|tunnel)/.test(e.action) },
+  { label: 'Sign-ins', test: (e) => /\/api\/(login|setup|logout|passkeys\/login)/.test(e.action) },
+  { label: 'Security', test: (e) => /\/api\/(2fa|passkeys|tokens|password|sessions|team)/.test(e.action) || e.action.startsWith('CONNECT ') },
+  { label: 'AI agents', test: (e) => e.action.startsWith('MCP ') },
+  { label: 'Failed', test: (e) => e.status >= 400 },
+]
+
 export function Activity() {
   const [rows, setRows] = useState<AuditEntry[]>([])
   const [more, setMore] = useState(true)
+  const [filter, setFilter] = useState('All')
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState(0)
   const load = useCallback((before?: number) => {
     api<AuditEntry[]>('/audit' + (before ? '?before=' + before : '')).then(
       (r) => {
@@ -513,37 +542,89 @@ export function Activity() {
   }, [])
   useEffect(() => load(), [load])
 
+  const test = activityFilters.find((f) => f.label === filter)!.test
+  const needle = q.trim().toLowerCase()
+  const shown = rows.filter((e) => test(e) && (!needle || [describe(e), e.actor, e.ip, e.target, e.action].some((v) => v.toLowerCase().includes(needle))))
+  const actors = new Set(rows.filter((e) => e.ts > Date.now() / 1000 - 86400).map((e) => e.actor)).size
+
   return (
-    <section className="stack" style={{ gap: 8 }}>
-      <h2>Activity</h2>
-      <div className="card table-wrap">
-        <table className="table">
-          <tbody>
-            {rows.length === 0 && (
-              <tr>
-                <td className="muted">Nothing yet</td>
-              </tr>
-            )}
-            {rows.map((e) => (
-              <tr key={e.id}>
-                <td>
-                  <span className="row" style={{ gap: 6 }}>
-                    <span className={`dot ${e.status >= 400 ? 'failed' : 'ok'}`} />
-                    {describe(e)}
-                  </span>
-                </td>
-                <td className="muted hide-sm">{e.actor}</td>
-                <td className="faint hide-sm">
-                  <code>{e.ip}</code>
-                </td>
-                <td className="faint" style={{ whiteSpace: 'nowrap' }}>
-                  {ago(e.ts)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <section className="stack">
+      <div className="tiles">
+        <div className="card tile">
+          <span className="muted">Last 24 hours</span>
+          <b>{rows.filter((e) => e.ts > Date.now() / 1000 - 86400).length}</b>
+        </div>
+        <div className="card tile">
+          <span className="muted">People and tokens</span>
+          <b>{actors}</b>
+        </div>
+        <div className="card tile">
+          <span className="muted">Failed sign-ins</span>
+          <b>{rows.filter((e) => e.status >= 400).length}</b>
+        </div>
       </div>
+      <div className="row wrap">
+        <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search" aria-label="Search activity" style={{ flex: '1 1 200px', width: 'auto' }} />
+        <select style={{ width: 'auto' }} value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter">
+          {activityFilters.map((f) => (
+            <option key={f.label}>{f.label}</option>
+          ))}
+        </select>
+      </div>
+      {shown.length === 0 && <p className="card panel muted">Nothing here</p>}
+      {byDay(shown).map(([day, list]) => (
+        <div key={day} className="stack" style={{ gap: 6 }}>
+          <span className="day">{day}</span>
+          <div className="card list">
+            {list.map((e) => (
+              <div key={e.id} className="item">
+                <button className="ghost event" aria-expanded={open === e.id} onClick={() => setOpen(open === e.id ? 0 : e.id)}>
+                  <span className={`dot ${e.status >= 400 ? 'failed' : 'ok'}`} />
+                  <span className="event-main">
+                    <span>{describe(e)}</span>
+                    <span className="faint event-meta">{e.actor || 'unknown'}</span>
+                  </span>
+                  <span className="faint nowrap">{clock(e.ts)}</span>
+                </button>
+                {open === e.id && (
+                  <dl className="facts" style={{ marginTop: 8 }}>
+                    <div>
+                      <dt>When</dt>
+                      <dd>{new Date(e.ts * 1000).toLocaleString()}</dd>
+                    </div>
+                    <div>
+                      <dt>Who</dt>
+                      <dd>{e.actor || 'unknown'}</dd>
+                    </div>
+                    <div>
+                      <dt>From</dt>
+                      <dd>
+                        <code>{e.ip}</code>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Request</dt>
+                      <dd>
+                        <code>{e.action}</code>
+                      </dd>
+                    </div>
+                    {e.target && (
+                      <div>
+                        <dt>Service</dt>
+                        <dd>{e.target}</dd>
+                      </div>
+                    )}
+                    <div>
+                      <dt>Result</dt>
+                      <dd>{e.status}</dd>
+                    </div>
+                  </dl>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
       {more && rows.length > 0 && (
         <div>
           <button onClick={() => load(rows[rows.length - 1].id)}>Older</button>
