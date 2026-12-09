@@ -22,6 +22,15 @@ func docker(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(out.String()), nil
 }
 
+// dockerStdout returns whatever docker printed to stdout, even when the command failed.
+func dockerStdout(ctx context.Context, args ...string) (string, error) {
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, "docker", args...)
+	cmd.Stdout = &out
+	err := cmd.Run()
+	return strings.TrimSpace(out.String()), err
+}
+
 // dockerTo streams combined output into w (build logs, runtime logs).
 func dockerTo(ctx context.Context, w io.Writer, env []string, args ...string) error {
 	cmd := exec.CommandContext(ctx, "docker", args...)

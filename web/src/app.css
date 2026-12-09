@@ -280,7 +280,7 @@ label.check input { width: auto; height: auto; }
 .day { font-size: 12px; font-weight: 500; color: var(--faint); }
 .event { display: flex; align-items: center; gap: var(--s3); width: 100%; height: auto; padding: 0; text-align: left; font-weight: 400; background: none; border: 0; }
 .event:hover { background: none; }
-.event-main { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.event-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .event-meta { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
 .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 var(--s2); border: 1px solid var(--border); border-radius: 12px; font-size: 12px; color: var(--faint); }

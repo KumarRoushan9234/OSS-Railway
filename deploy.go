@@ -401,22 +401,31 @@ func safeJoin(base, sub string) (string, error) {
 }
 
 // pruneImages keeps the 3 newest built images per service for rollback.
-func (a *App) pruneImages(ctx context.Context, s *Service) {
-	rows, err := a.db.Query(`SELECT image FROM deployments WHERE service_id = ? AND image LIKE 'ossr/%' ORDER BY id DESC LIMIT -1 OFFSET 3`, s.ID)
-	if err != nil {
-		return
+func (a *App) pruneImages(ctx context.Context, s *Service) { a.removeBuiltImages(ctx, s.ID, 3) }
+
+// removeBuiltImages deletes the images the panel built for a service, keeping the newest `keep`
+// for rollbacks.
+func (a *App) removeBuiltImages(ctx context.Context, serviceID int64, keep int) {
+	for _, img := range a.builtImages(serviceID, keep) {
+		docker(ctx, "rmi", img)
 	}
-	var old []string
+}
+
+// builtImages lists a service's built images, newest first, after skipping the newest `keep`.
+func (a *App) builtImages(serviceID int64, keep int) []string {
+	rows, err := a.db.Query(`SELECT image FROM deployments WHERE service_id = ? AND image LIKE 'ossr/%' ORDER BY id DESC LIMIT -1 OFFSET ?`, serviceID, keep)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
 	for rows.Next() {
 		var img string
 		if rows.Scan(&img) == nil {
-			old = append(old, img)
+			out = append(out, img)
 		}
 	}
-	rows.Close()
-	for _, img := range old {
-		docker(ctx, "rmi", img)
-	}
+	return out
 }
 
 func firstLine(s string) string {

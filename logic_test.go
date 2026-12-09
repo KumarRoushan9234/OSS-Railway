@@ -108,10 +108,25 @@ func TestCaddyfileRejectsInjection(t *testing.T) {
 	if strings.Contains(conf, "evil") || strings.Contains(conf, "respond") {
 		t.Fatalf("injected host made it into config:\n%s", conf)
 	}
-	for _, want := range []string{"panel.example.com {", "web.example.com {", "http://api.localhost {", "reverse_proxy ossr-web-1:3000"} {
+	for _, want := range []string{"panel.example.com {", "web.example.com {", "http://api.localhost {", "reverse_proxy ossr-web-1:3000", "lb_try_duration 5s"} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("missing %q in:\n%s", want, conf)
 		}
+	}
+}
+
+// A redeploy must not change the Caddyfile: Caddy resets connections mid-handshake on each reload.
+func TestRouteUpstreamFollowsRedeploys(t *testing.T) {
+	first := &Service{Name: "web", Container: "ossr-web-1", Port: 3000}
+	second := &Service{Name: "web", Container: "ossr-web-2", Port: 3000}
+	if a, b := routeUpstream(first, []string{"web"}), routeUpstream(second, []string{"web"}); a != "web:3000" || a != b {
+		t.Fatalf("upstream changes on redeploy: %q then %q", a, b)
+	}
+	if got := routeUpstream(first, nil); got != "ossr-web-1:3000" {
+		t.Fatalf("container without the alias must keep its name, got %q", got)
+	}
+	if got := routeUpstream(&Service{Name: "ossr-x", Container: "ossr-ossr-x-1", Port: 80}, []string{"ossr-x"}); got != "ossr-ossr-x-1:80" {
+		t.Fatalf("reserved names never route by alias, got %q", got)
 	}
 }
 

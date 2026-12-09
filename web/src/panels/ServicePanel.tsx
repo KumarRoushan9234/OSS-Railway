@@ -152,7 +152,7 @@ export function ServicePanel({ service: s, services, tab, first, admin, onChange
                     <span className="muted ellipsis hide-sm">{d.message}</span>
                   </span>
                   <span className="faint">
-                    {duration(d.created, d.finished)} {ago(d.created)}
+                    {duration(d.created, d.finished)} · {ago(d.created)}
                   </span>
                 </button>
                 {openLog === d.id && (

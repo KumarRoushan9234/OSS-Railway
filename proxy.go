@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -14,7 +15,12 @@ import (
 const caddyContainer = "ossr-caddy"
 const caddyImage = "caddy:2-alpine"
 
-var proxyMu sync.Mutex
+var (
+	proxyMu sync.Mutex
+	// appliedProxyConf is the Caddyfile Caddy last loaded. Caddy resets connections that are
+	// mid-handshake on every reload, so an unchanged config is not reloaded.
+	appliedProxyConf string
+)
 
 var hostRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9-]{2,63}$`)
 
@@ -35,6 +41,9 @@ func (a *App) ensureProxy(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
+		proxyMu.Lock()
+		appliedProxyConf = ""
+		proxyMu.Unlock()
 	}
 	return a.reloadProxy(ctx)
 }
@@ -111,7 +120,8 @@ func caddyfile(email, panelHost, panelUpstream string, routes []route) string {
 		if len(addrs) == 0 {
 			continue
 		}
-		fmt.Fprintf(&b, "%s {\n\treverse_proxy %s\n}\n\n", strings.Join(addrs, ", "), r.upstream)
+		// lb_try_duration retries a refused connection while an app restarts instead of failing the request.
+		fmt.Fprintf(&b, "%s {\n\treverse_proxy %s {\n\t\tlb_try_duration 5s\n\t}\n}\n\n", strings.Join(addrs, ", "), r.upstream)
 	}
 	return b.String()
 }
@@ -123,14 +133,24 @@ func (a *App) reloadProxy(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var routes []route
+	var apps []*Service
+	var containers []string
 	for _, s := range services {
 		if s.IsDatabase() || s.IsExternal() || s.Container == "" || s.Port == 0 {
 			continue
 		}
-		routes = append(routes, route{hosts: a.serviceHosts(s), upstream: fmt.Sprintf("%s:%d", s.Container, s.Port)})
+		apps = append(apps, s)
+		containers = append(containers, s.Container)
+	}
+	aliases := containerAliases(ctx, containers)
+	var routes []route
+	for _, s := range apps {
+		routes = append(routes, route{hosts: a.serviceHosts(s), upstream: routeUpstream(s, aliases[s.Container])})
 	}
 	conf := caddyfile(a.setting("acme_email"), a.panelHost(), a.cfg.Upstream, routes)
+	if conf == appliedProxyConf {
+		return nil
+	}
 	path := filepath.Join(a.cfg.DataDir, "Caddyfile")
 	if err := os.WriteFile(path, []byte(conf), 0o600); err != nil {
 		return err
@@ -138,6 +158,37 @@ func (a *App) reloadProxy(ctx context.Context) error {
 	if _, err := docker(ctx, "cp", path, caddyContainer+":/etc/caddy/Caddyfile"); err != nil {
 		return err
 	}
-	_, err = docker(ctx, "exec", caddyContainer, "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
-	return err
+	if _, err := docker(ctx, "exec", caddyContainer, "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"); err != nil {
+		return err
+	}
+	appliedProxyConf = conf
+	return nil
+}
+
+// routeUpstream is where Caddy sends an app's traffic: its network alias, which every deploy's
+// container carries, so a redeploy leaves the Caddyfile unchanged and needs no reload. A container
+// started before aliases existed keeps its own name until its next deploy.
+func routeUpstream(s *Service, aliases []string) string {
+	host := s.Container
+	if alias := networkAlias(s); alias != "" && slices.Contains(aliases, alias) {
+		host = alias
+	}
+	return fmt.Sprintf("%s:%d", host, s.Port)
+}
+
+// containerAliases maps each running container to its network aliases, in one docker call.
+func containerAliases(ctx context.Context, containers []string) map[string][]string {
+	out := map[string][]string{}
+	if len(containers) == 0 {
+		return out
+	}
+	args := append([]string{"inspect", "-f", "{{.Name}} {{range .NetworkSettings.Networks}}{{join .Aliases \" \"}} {{end}}"}, containers...)
+	text, _ := dockerStdout(ctx, args...) // a missing container fails the call but the others still print
+	for _, line := range strings.Split(text, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) > 0 {
+			out[strings.TrimPrefix(fields[0], "/")] = fields[1:]
+		}
+	}
+	return out
 }

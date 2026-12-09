@@ -65,6 +65,21 @@ func TestDeleteServiceDropsItsBackups(t *testing.T) {
 	}
 }
 
+// Deleting a service removes every image built for it; a deploy keeps the newest three.
+func TestBuiltImages(t *testing.T) {
+	a := testApp(t)
+	for i := 1; i <= 5; i++ {
+		a.db.Exec(`INSERT INTO deployments(service_id, status, image, created) VALUES(7, 'replaced', ?, 0)`, "ossr/web:"+strconv.Itoa(i))
+	}
+	a.db.Exec(`INSERT INTO deployments(service_id, status, image, created) VALUES(7, 'live', 'nginx:alpine', 0), (8, 'live', 'ossr/other:1', 0)`)
+	if got := a.builtImages(7, 3); !slices.Equal(got, []string{"ossr/web:2", "ossr/web:1"}) {
+		t.Errorf("prune keeps the newest 3: got %v", got)
+	}
+	if got := a.builtImages(7, 0); len(got) != 5 || slices.Contains(got, "nginx:alpine") || slices.Contains(got, "ossr/other:1") {
+		t.Errorf("delete removes only this service's built images: got %v", got)
+	}
+}
+
 // A memory limit under what the service uses right now is refused: Docker would accept it and
 // then kill the service again and again.
 func TestMemoryLimitBelowUse(t *testing.T) {

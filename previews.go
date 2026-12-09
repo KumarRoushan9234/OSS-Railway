@@ -136,6 +136,7 @@ func (a *App) deleteService(ctx context.Context, s *Service) {
 	// Its backups go with its data. Service ids are reused, so a backup left behind would show up
 	// on the next new service and could be restored into it.
 	a.pruneBackups(s.ID, 0)
+	a.removeBuiltImages(ctx, s.ID, 0)
 	for _, q := range []string{
 		`DELETE FROM services WHERE id = ?`, `DELETE FROM env WHERE service_id = ?`,
 		`DELETE FROM deployments WHERE service_id = ?`, `DELETE FROM metrics WHERE target = CAST(? AS TEXT)`,
