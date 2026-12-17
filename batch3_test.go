@@ -42,7 +42,7 @@ volumes:
 `
 
 func TestComposePlan(t *testing.T) {
-	plan, err := planCompose(sampleCompose, func(n string) bool { return false })
+	plan, err := planCompose(sampleCompose, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,14 +81,19 @@ func TestComposePlan(t *testing.T) {
 		t.Errorf("order: %v", order)
 	}
 
-	plan, _ = planCompose(sampleCompose, func(n string) bool { return n == "db" })
+	plan, _ = planCompose(sampleCompose, func(n string) string {
+		if n == "db" {
+			return "a service named db already exists"
+		}
+		return ""
+	})
 	for _, s := range plan.Services {
 		if s.Name == "web" && strings.Join(s.After, ",") != "cache" {
 			t.Errorf("a skipped dependency must not block the order: %v", s.After)
 		}
 	}
 	for _, bad := range []string{"", "services: {}", "a: [", strings.Repeat("x", maxComposeSize+1)} {
-		if _, err := planCompose(bad, func(string) bool { return false }); err == nil {
+		if _, err := planCompose(bad, func(string) string { return "" }); err == nil {
 			t.Errorf("%.20q should be refused", bad)
 		}
 	}

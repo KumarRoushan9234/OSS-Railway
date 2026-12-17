@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ago, api, bytes, linkServices, type External, type Me, type Overview, type Point, type Role, type Service } from './api'
+import { ago, api, bytes, linkServices, type External, type Me, type Overview, type Point, type Project, type Role, type Service } from './api'
 import { go, isTyping, useKey, usePoll, useRoute } from './hooks'
 import { setPrefs } from './prefs'
 import { passkeysSupported, signInWithPasskey } from './passkey'
@@ -12,6 +12,7 @@ import { SettingsPanel } from './panels/SettingsPanel'
 import { ServerPanel } from './panels/ServerPanel'
 import { ServerStats } from './panels/ServerStats'
 import { AdoptDialog } from './panels/Adopt'
+import { ProjectSwitcher } from './panels/Projects'
 import { openLink, setDesktop } from './desktop'
 
 export function App() {
@@ -230,6 +231,12 @@ function SecondFactor({ emailRecovery, onDone, onRestart }: { emailRecovery: boo
 function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onSignOut: () => void }) {
   const { parts, query } = useRoute()
   const [services, reloadServices] = usePoll(() => api<Service[]>('/services'), 5000)
+  const [projects, reloadProjects] = usePoll(() => api<Project[]>('/projects'), 15000)
+  const [project, setProject] = useState(() => Number(localStorage.getItem('project')) || 0)
+  const chooseProject = useCallback((id: number) => {
+    localStorage.setItem('project', String(id))
+    setProject(id)
+  }, [])
   const [externals, reloadExternals] = usePoll(() => api<External[]>('/external'), 20000)
   const [adoptPick, setAdoptPick] = useState<External | null>(null)
   const afterAdopt = () => {
@@ -278,6 +285,13 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
 
   const selectedId = parts[0] === 's' ? Number(parts[1]) : null
   const selected = services?.find((s) => s.id === selectedId) ?? null
+  // Opening a service from search shows the project it lives in.
+  const selectedProject = selected?.project_id
+  useEffect(() => {
+    if (selectedProject !== undefined) chooseProject(selectedProject)
+  }, [selectedId, selectedProject, chooseProject])
+  const current = project && projects && !projects.some((p) => p.id === project) ? 0 : project
+  const shown = services?.filter((s) => s.project_id === current)
 
   async function move(id: number, at: { x: number; y: number }) {
     try {
@@ -352,6 +366,16 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
             <Logo />
             <span className="hide-sm">OSS Railway</span>
           </a>
+          {shown && (
+            <ProjectSwitcher
+              projects={projects ?? []}
+              current={current}
+              empty={shown.length === 0}
+              canEdit={role !== 'viewer'}
+              onChange={(id) => (chooseProject(id), go('/'), reloadServices())}
+              onReload={() => (reloadProjects(), reloadServices())}
+            />
+          )}
         </div>
         <div className="row">
           <button className="ghost hide-sm" onClick={() => setPalette(true)} style={{ color: 'var(--muted)' }}>
@@ -390,9 +414,10 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
         </div>
       </header>
 
-      {services && (
+      {shown && (
         <Canvas
-          services={services}
+          key={current}
+          services={shown}
           selected={selectedId}
           onOpen={(id) => go(`/s/${id}`)}
           onBackground={() => {
@@ -402,7 +427,7 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
           onMove={move}
           onLink={link}
           onNew={() => go('/new')}
-          externals={externals ?? []}
+          externals={current === 0 ? (externals ?? []) : []}
           onAdoptPick={setAdoptPick}
         />
       )}
@@ -424,10 +449,10 @@ function Shell({ role, browser, onSignOut }: { role: Role; browser: boolean; onS
       ) : null}
       {statsOpen && <ServerStats onClose={() => setStatsOpen(false)} />}
 
-      {selected && <ServicePanel key={selected.id} service={selected} services={services ?? []} tab={parts[2] || 'deployments'} first={query.has('first')} admin={role === 'admin'} onChange={reloadServices} />}
+      {selected && <ServicePanel key={selected.id} service={selected} services={(services ?? []).filter((s) => s.project_id === selected.project_id)} projects={projects ?? []} browser={browser} tab={parts[2] || 'deployments'} first={query.has('first')} admin={role === 'admin'} onChange={reloadServices} />}
       {parts[0] === 'server' && <ServerPanel admin={role === 'admin'} browser={browser} onAdopt={setAdoptPick} />}
       {parts[0] === 'settings' && <SettingsPanel admin={role === 'admin'} browser={browser} section={parts[1]} services={services ?? []} highlight={query.has('security')} />}
-      {parts[0] === 'new' && role !== 'viewer' && <NewService onClose={() => go('/')} onCreated={reloadServices} />}
+      {parts[0] === 'new' && role !== 'viewer' && <NewService project={current} panelUrl={overview?.panel_url || location.origin} onClose={() => go('/')} onCreated={reloadServices} />}
       {adoptPick && <AdoptDialog container={adoptPick} all={externals ?? []} onClose={() => setAdoptPick(null)} onDone={afterAdopt} />}
       {palette && (
         <Modal onClose={close} label="Search">

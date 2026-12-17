@@ -192,6 +192,7 @@ interface Token {
   created: number
   last_used: number
   expires: number
+  approval: boolean
 }
 
 export function Tokens() {
@@ -199,6 +200,7 @@ export function Tokens() {
   const [name, setName] = useState('')
   const [scope, setScope] = useState<'read' | 'full'>('read')
   const [days, setDays] = useState('90')
+  const [approval, setApproval] = useState(false)
   const [created, setCreated] = useState<{ token: string; mcp_url: string } | null>(null)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState('')
@@ -249,7 +251,7 @@ export function Tokens() {
         onSubmit={(e) => {
           e.preventDefault()
           setError('')
-          api<{ token: string; mcp_url: string }>('/tokens', { method: 'POST', body: { name, scope, expires_days: Number(days) } }).then(
+          api<{ token: string; mcp_url: string }>('/tokens', { method: 'POST', body: { name, scope, expires_days: Number(days), approval: scope === 'full' && approval } }).then(
             (r) => {
               setCreated(r)
               setName('')
@@ -275,6 +277,11 @@ export function Tokens() {
           <option value="365">1 year</option>
           <option value="0">Never expires</option>
         </select>
+        {scope === 'full' && (
+          <label className="check">
+            <input type="checkbox" checked={approval} onChange={(e) => setApproval(e.target.checked)} /> Deploys need my approval
+          </label>
+        )}
         <button className="primary">Create</button>
       </form>
       {tokens.length > 0 && (
@@ -284,7 +291,7 @@ export function Tokens() {
               <span className="stack" style={{ gap: 0, minWidth: 0 }}>
                 <span className="ellipsis">{t.name}</span>
                 <span className="faint" style={{ fontSize: 12 }}>
-                  {t.scope === 'full' ? 'Full access' : 'Read-only'} · {t.last_used ? 'used ' + ago(t.last_used) : 'never used'} ·{' '}
+                  {t.scope !== 'full' ? 'Read-only' : t.approval ? 'Needs approval' : 'Full access'} · {t.last_used ? 'used ' + ago(t.last_used) : 'never used'} ·{' '}
                   {!t.expires ? 'no expiry' : t.expires * 1000 < Date.now() ? 'expired' : 'expires ' + new Date(t.expires * 1000).toLocaleDateString()}
                 </span>
               </span>

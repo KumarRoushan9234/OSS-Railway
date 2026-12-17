@@ -37,6 +37,21 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("GET /api/services/{id}/env", a.auth(a.handleGetEnv))
 	m.HandleFunc("PUT /api/services/{id}/env", a.auth(a.handlePutEnv))
 	m.HandleFunc("POST /api/services/{id}/deploy", a.auth(a.handleDeploy))
+	m.HandleFunc("POST /api/services/{id}/upload", a.auth(a.handleUpload))
+	m.HandleFunc("POST /api/deployments/{id}/cancel", a.auth(a.handleCancel))
+	m.HandleFunc("POST /api/deployments/{id}/approve", a.admin(a.handleApprove))
+	m.HandleFunc("POST /api/services/{id}/backups/{backup}/test", a.auth(a.handleTestBackup))
+	m.HandleFunc("GET /api/projects", a.auth(a.handleProjects))
+	m.HandleFunc("POST /api/projects", a.auth(a.handleCreateProject))
+	m.HandleFunc("DELETE /api/projects/{id}", a.auth(a.handleDeleteProject))
+	m.HandleFunc("POST /api/projects/{id}/copy", a.auth(a.handleCopyProject))
+	m.HandleFunc("GET /api/registries", a.admin(a.handleRegistries))
+	m.HandleFunc("POST /api/registries", a.admin(a.handleSaveRegistry))
+	m.HandleFunc("DELETE /api/registries/{host}", a.admin(a.handleDeleteRegistry))
+	m.HandleFunc("POST /api/services/{id}/terminal", a.adminSession(a.handleOpenTerminal))
+	m.HandleFunc("GET /api/terminal/{session}", a.adminSession(a.handleTerminalOutput))
+	m.HandleFunc("POST /api/terminal/{session}", a.adminSession(a.handleTerminalInput))
+	m.HandleFunc("DELETE /api/terminal/{session}", a.adminSession(a.handleCloseTerminal))
 	m.HandleFunc("POST /api/services/{id}/restart", a.auth(a.handleRestart))
 	m.HandleFunc("GET /api/services/{id}/deployments", a.auth(a.handleDeployments))
 	m.HandleFunc("GET /api/services/{id}/logs", a.auth(a.handleRuntimeLogs))
@@ -279,14 +294,15 @@ func (a *App) handleService(w http.ResponseWriter, r *http.Request) {
 }
 
 type serviceInput struct {
-	Name    string `json:"name"`
-	Source  string `json:"source"`
-	Repo    string `json:"repo"`
-	Branch  string `json:"branch"`
-	Image   string `json:"image"`
-	RootDir string `json:"root_dir"`
-	Port    int    `json:"port"`
-	Volume  string `json:"volume"` // persistent folder for apps, e.g. /data
+	Name      string `json:"name"`
+	Source    string `json:"source"`
+	Repo      string `json:"repo"`
+	Branch    string `json:"branch"`
+	Image     string `json:"image"`
+	RootDir   string `json:"root_dir"`
+	Port      int    `json:"port"`
+	Volume    string `json:"volume"`     // persistent folder for apps, e.g. /data
+	ProjectID int64  `json:"project_id"` // 0 = the default project
 }
 
 func (in *serviceInput) validate() error {
@@ -314,6 +330,7 @@ func (in *serviceInput) validate() error {
 		return errors.New("databases already keep their data in a volume")
 	}
 	switch in.Source {
+	case "upload": // the folder is sent afterwards: POST /api/services/{id}/upload
 	case "github":
 		if !repoRe.MatchString(in.Repo) {
 			return errors.New("pick a repository")
@@ -348,6 +365,12 @@ func (a *App) handleCreateService(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusConflict, "a service with that name already exists")
 		return
 	}
+	if _, isDB := dbTemplates[in.Source]; !isDB {
+		if why := a.nameClash(in.Name); why != "" {
+			httpError(w, http.StatusConflict, "can't use the name "+in.Name+": "+why)
+			return
+		}
+	}
 	// Without the GitHub App the service could never be built; say so now instead of at the first deploy.
 	if in.Source == "github" && a.setting("gh_app_id") == "" {
 		httpError(w, http.StatusBadRequest, "GitHub is not connected: choose New → Connect GitHub first, or use source git with a public repository URL")
@@ -363,8 +386,12 @@ func (a *App) handleCreateService(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	res, err := a.db.Exec(`INSERT INTO services(name, source, repo, branch, image, root_dir, port, volume, created) VALUES(?,?,?,?,?,?,?,?,?)`,
-		in.Name, in.Source, in.Repo, in.Branch, in.Image, in.RootDir, in.Port, in.Volume, now())
+	if !a.projectExists(in.ProjectID) {
+		httpError(w, http.StatusBadRequest, "no such project")
+		return
+	}
+	res, err := a.db.Exec(`INSERT INTO services(name, source, repo, branch, image, root_dir, port, volume, project_id, created) VALUES(?,?,?,?,?,?,?,?,?,?)`,
+		in.Name, in.Source, in.Repo, in.Branch, in.Image, in.RootDir, in.Port, in.Volume, in.ProjectID, now())
 	if err != nil {
 		serverError(w, a, err)
 		return
@@ -379,7 +406,7 @@ func (a *App) handleCreateService(w http.ResponseWriter, r *http.Request) {
 	}
 	// Apps wait for env vars on the first screen; databases and images start right away.
 	if s.IsDatabase() || s.Source == "image" {
-		a.deploy(s, "created", "")
+		a.deployAs(a.requester(r), s, "created", "")
 	}
 	writeJSON(w, a.view(r.Context(), s))
 }
@@ -402,6 +429,10 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 		Notify     *string  `json:"notify"`
 		CheckPath  *string  `json:"check_path"`
 		Previews   *bool    `json:"previews"`
+		Predeploy  *string  `json:"predeploy"`
+		StartCmd   *string  `json:"start_cmd"`
+		BuildCmd   *string  `json:"build_cmd"`
+		ProjectID  *int64   `json:"project_id"`
 		X          *float64 `json:"x"`
 		Y          *float64 `json:"y"`
 	}
@@ -461,6 +492,10 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 			httpError(w, http.StatusBadRequest, "invalid domain")
 			return
 		}
+		if by := a.hostUser(d, s.ID); by != "" {
+			httpError(w, http.StatusConflict, d+" is already used by "+by)
+			return
+		}
 		s.Domain = d
 	}
 	if in.Image != nil {
@@ -515,13 +550,50 @@ func (a *App) handleUpdateService(w http.ResponseWriter, r *http.Request) {
 		}
 		s.CheckPath = p
 	}
-	_, err := a.db.Exec(`UPDATE services SET branch=?, root_dir=?, port=?, domain=?, image=?, autodeploy=?, cpu=?, memory=?, volume=?, notify=?, check_path=?, previews=?, x=?, y=? WHERE id=?`,
-		s.Branch, s.RootDir, s.Port, s.Domain, s.Image, s.AutoDeploy, s.CPU, s.Memory, s.Volume, s.Notify, s.CheckPath, s.Previews, s.X, s.Y, s.ID)
+	for _, c := range []struct {
+		in  *string
+		out *string
+	}{{in.Predeploy, &s.Predeploy}, {in.StartCmd, &s.StartCmd}, {in.BuildCmd, &s.BuildCmd}} {
+		if c.in == nil {
+			continue
+		}
+		v := strings.TrimSpace(*c.in)
+		if v != "" && (s.IsDatabase() || s.IsExternal()) {
+			httpError(w, http.StatusBadRequest, "commands are for apps deployed here")
+			return
+		}
+		if len(v) > 2000 || strings.ContainsAny(v, "\x00\n\r") {
+			httpError(w, http.StatusBadRequest, "a command is one line of up to 2000 characters")
+			return
+		}
+		*c.out = v
+	}
+	if in.BuildCmd != nil && s.BuildCmd != "" && s.Source == "image" {
+		httpError(w, http.StatusBadRequest, "an image is already built; there is no build command")
+		return
+	}
+	if in.ProjectID != nil && *in.ProjectID != s.ProjectID {
+		if s.IsExternal() || s.ParentID != 0 || !a.projectExists(*in.ProjectID) {
+			httpError(w, http.StatusBadRequest, "this service can't be moved there")
+			return
+		}
+		if err := a.movable(s, *in.ProjectID); err != nil {
+			httpError(w, http.StatusConflict, err.Error())
+			return
+		}
+		if err := a.moveService(r.Context(), s, *in.ProjectID); err != nil {
+			serverError(w, a, err)
+			return
+		}
+		s.ProjectID = *in.ProjectID
+	}
+	_, err := a.db.Exec(`UPDATE services SET predeploy=?, start_cmd=?, build_cmd=?, branch=?, root_dir=?, port=?, domain=?, image=?, autodeploy=?, cpu=?, memory=?, volume=?, notify=?, check_path=?, previews=?, x=?, y=? WHERE id=?`,
+		s.Predeploy, s.StartCmd, s.BuildCmd, s.Branch, s.RootDir, s.Port, s.Domain, s.Image, s.AutoDeploy, s.CPU, s.Memory, s.Volume, s.Notify, s.CheckPath, s.Previews, s.X, s.Y, s.ID)
 	if err != nil {
 		serverError(w, a, err)
 		return
 	}
-	if in.Domain != nil {
+	if in.Domain != nil || in.ProjectID != nil {
 		if err := a.reloadProxy(r.Context()); err != nil {
 			serverError(w, a, err)
 			return
@@ -543,20 +615,6 @@ func (a *App) memoryNow(id int64) int64 {
 	var mem int64
 	a.db.QueryRow(`SELECT mem FROM metrics WHERE target = CAST(? AS TEXT) AND ts >= ? ORDER BY ts DESC LIMIT 1`, id, time.Now().Add(-3*time.Minute).Unix()).Scan(&mem)
 	return mem
-}
-
-// limitArgs are the `docker run` flags for a service's CPU and memory limits. Swap is capped at
-// the memory limit too, so a limited service can't quietly grow into the server's swap.
-func limitArgs(s *Service) []string {
-	var args []string
-	if s.CPU > 0 {
-		args = append(args, "--cpus", strconv.FormatFloat(s.CPU, 'f', 2, 64))
-	}
-	if s.Memory > 0 {
-		m := strconv.Itoa(s.Memory) + "m"
-		args = append(args, "--memory", m, "--memory-swap", m)
-	}
-	return args
 }
 
 // applyLimits changes CPU and memory limits of the running container without a restart.
@@ -653,7 +711,7 @@ func (a *App) handlePutEnv(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := resolveRefs(vars, func(svc, key string) (string, bool) {
 		o, err := a.serviceByName(svc)
-		if err != nil {
+		if err != nil || o.ProjectID != s.ProjectID {
 			return "", false
 		}
 		ov, _ := a.env(o.ID)
@@ -677,7 +735,7 @@ func (a *App) handleDeploy(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	id, err := a.deploy(s, "manual", "")
+	id, err := a.deployAs(a.requester(r), s, "manual", "")
 	if err != nil {
 		httpError(w, http.StatusConflict, err.Error())
 		return
@@ -723,7 +781,7 @@ func (a *App) handleRollback(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusNotFound, "service not found")
 		return
 	}
-	newID, err := a.deploy(s, fmt.Sprintf("rollback to #%d", id), image)
+	newID, err := a.deployAs(a.requester(r), s, fmt.Sprintf("rollback to #%d", id), image)
 	if err != nil {
 		httpError(w, http.StatusConflict, err.Error())
 		return
@@ -957,7 +1015,7 @@ func (a *App) handleBackups(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	rows, err := a.db.Query(`SELECT id, file, size, status, created, note, offsite FROM backups WHERE service_id = ? ORDER BY id DESC`, s.ID)
+	rows, err := a.db.Query(`SELECT id, file, size, status, created, note, offsite, tested, test_result FROM backups WHERE service_id = ? ORDER BY id DESC`, s.ID)
 	if err != nil {
 		serverError(w, a, err)
 		return
@@ -971,11 +1029,13 @@ func (a *App) handleBackups(w http.ResponseWriter, r *http.Request) {
 		Created int64  `json:"created"`
 		Note    string `json:"note"`
 		Offsite string `json:"offsite"` // '' (not copied), ok, or the upload error
+		Tested  int64  `json:"tested"`  // when a restore test last ran; 0 = never
+		Result  string `json:"test_result"`
 	}
 	out := []bv{}
 	for rows.Next() {
 		var b bv
-		rows.Scan(&b.ID, &b.File, &b.Size, &b.Status, &b.Created, &b.Note, &b.Offsite)
+		rows.Scan(&b.ID, &b.File, &b.Size, &b.Status, &b.Created, &b.Note, &b.Offsite, &b.Tested, &b.Result)
 		out = append(out, b)
 	}
 	writeJSON(w, out)
@@ -1044,7 +1104,7 @@ func (a *App) handleDownloadBackup(w http.ResponseWriter, r *http.Request) {
 // ---- settings ----
 
 var plainSettings = []string{"base_domain", "panel_domain", "acme_email", "smtp_host", "smtp_port", "smtp_user", "alert_from", "alert_to", "daily_report", "ai_url", "ai_model",
-	"s3_endpoint", "s3_region", "s3_bucket", "s3_prefix", "s3_access_key", "telegram_chat", "status_page", "status_title"}
+	"s3_endpoint", "s3_region", "s3_bucket", "s3_prefix", "s3_access_key", "telegram_chat", "status_page", "status_title", "freeze"}
 var secretSettings = []string{"smtp_pass", "webhook_url", "ai_key", "s3_secret", "telegram_token", "slack_webhook", "discord_webhook"}
 
 func (a *App) handleGetSettings(w http.ResponseWriter, r *http.Request) {
@@ -1111,6 +1171,11 @@ func (a *App) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 				httpError(w, http.StatusBadRequest, "Discord webhook must start with https://discord.com/api/webhooks/")
 				return
 			}
+		case "freeze":
+			if _, err := parseFreeze(v); err != nil {
+				httpError(w, http.StatusBadRequest, err.Error())
+				return
+			}
 		case "status_page":
 			if v != "" && v != "on" {
 				httpError(w, http.StatusBadRequest, "status_page is on or empty")
@@ -1143,6 +1208,20 @@ func (a *App) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		in[k] = v
+	}
+	panelDomain, baseDomain := a.setting("panel_domain"), a.setting("base_domain")
+	newPanel, newBase := panelDomain, baseDomain
+	if v, ok := in["panel_domain"]; ok {
+		newPanel = v
+	}
+	if v, ok := in["base_domain"]; ok {
+		newBase = v
+	}
+	if newPanel != panelDomain || newBase != baseDomain {
+		if err := a.domainClash(newPanel, newBase); err != nil {
+			httpError(w, http.StatusConflict, err.Error())
+			return
+		}
 	}
 	for k, v := range in {
 		var err error

@@ -113,7 +113,8 @@ func (a *App) handleCreateFromTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name string `json:"name"`
+		Name      string `json:"name"`
+		ProjectID int64  `json:"project_id"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -122,7 +123,11 @@ func (a *App) handleCreateFromTemplate(w http.ResponseWriter, r *http.Request) {
 	if prefix == "" {
 		prefix = t.ID
 	}
-	created, err := a.createFromTemplate(t, prefix)
+	if !a.projectExists(in.ProjectID) {
+		httpError(w, http.StatusBadRequest, "no such project")
+		return
+	}
+	created, err := a.createFromTemplate(t, prefix, in.ProjectID)
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
@@ -134,7 +139,7 @@ func (a *App) handleCreateFromTemplate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, views)
 }
 
-func (a *App) createFromTemplate(t appTemplate, prefix string) ([]*Service, error) {
+func (a *App) createFromTemplate(t appTemplate, prefix string, project int64) ([]*Service, error) {
 	inputs := make([]serviceInput, len(t.Services))
 	for i, ts := range t.Services {
 		inputs[i] = serviceInput{Name: tplName(prefix, ts.Suffix), Source: ts.Source, Image: ts.Image, Port: ts.Port, Volume: ts.Volume}
@@ -144,11 +149,16 @@ func (a *App) createFromTemplate(t appTemplate, prefix string) ([]*Service, erro
 		if _, err := a.serviceByName(inputs[i].Name); err == nil {
 			return nil, errors.New("a service named " + inputs[i].Name + " already exists; choose another name")
 		}
+		if _, isDB := dbTemplates[inputs[i].Source]; !isDB {
+			if why := a.nameClash(inputs[i].Name); why != "" {
+				return nil, errors.New("can't use the name " + inputs[i].Name + ": " + why)
+			}
+		}
 	}
 	var created []*Service
 	for i, ts := range t.Services {
 		in := inputs[i]
-		res, err := a.db.Exec(`INSERT INTO services(name, source, image, port, volume, created) VALUES(?,?,?,?,?,?)`, in.Name, in.Source, in.Image, in.Port, in.Volume, now())
+		res, err := a.db.Exec(`INSERT INTO services(name, source, image, port, volume, project_id, created) VALUES(?,?,?,?,?,?,?)`, in.Name, in.Source, in.Image, in.Port, in.Volume, project, now())
 		if err != nil {
 			return created, err
 		}

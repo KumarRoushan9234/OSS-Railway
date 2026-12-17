@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { ago, api, bytes, duration, formatEnv, parseEnv, sourceLabel, urlKey, type Deployment, type Point, type Service, type Uptime } from '../api'
+import { ago, api, bytes, duration, formatEnv, parseEnv, sourceLabel, urlKey, type Deployment, type Point, type Project, type Service, type Uptime } from '../api'
 import { go, useFlash, usePoll } from '../hooks'
 import { Icon, kindIcon, Logs, Sparkline } from '../components/ui'
 import { Explain, LogSearch } from '../components/LogSearch'
 import { ServiceTunnels } from './Tunnels'
+import { Terminal } from './Terminal'
 
 interface CronJob {
   id: number
@@ -42,24 +43,28 @@ interface Backup {
   created: number
   note: string
   offsite: string
+  tested: number
+  test_result: string
 }
 
 const active = ['queued', 'building', 'deploying']
 
 // Side panel for one service, over the canvas. Tabs live in the URL: #/s/12/logs
-export function ServicePanel({ service: s, services, tab, first, admin, onChange }: { service: Service; services: Service[]; tab: string; first: boolean; admin: boolean; onChange: () => void }) {
+export function ServicePanel({ service: s, services, projects, browser, tab, first, admin, onChange }: { service: Service; services: Service[]; projects: Project[]; browser: boolean; tab: string; first: boolean; admin: boolean; onChange: () => void }) {
   const [error, setError] = useState('')
   const [openLog, setOpenLog] = useState<number | null>(null)
   const [deployments, reloadDeployments] = usePoll(() => api<Deployment[]>(`/services/${s.id}/deployments`), 4000, [s.id])
   const isDb = s.kind === 'database'
   const isExt = s.source === 'external'
   const tabs = isExt ? ['logs', 'metrics', 'settings'] : ['deployments', 'logs', 'variables', 'metrics', ...(isDb ? [] : ['cron']), ...(isDb || s.volume ? ['backups'] : []), 'settings']
+  // A shell is for an admin in a browser: a token can't open one.
+  if (admin && browser && s.status === 'running') tabs.splice(tabs.length - 1, 0, 'terminal')
   // An adopted container has no deployments: open on its logs.
   if (isExt && (tab === 'deployments' || tab === 'variables' || tab === 'backups' || tab === 'cron')) tab = 'logs'
 
   // Open the log of a running deploy automatically.
   useEffect(() => {
-    const running = deployments?.find((d) => active.includes(d.status))
+    const running = deployments?.find((d) => active.includes(d.status) || d.status === 'pending')
     if (running && openLog === null) setOpenLog(running.id)
   }, [deployments, openLog])
 
@@ -157,7 +162,17 @@ export function ServicePanel({ service: s, services, tab, first, admin, onChange
                 </button>
                 {openLog === d.id && (
                   <div className="stack" style={{ padding: '0 12px 12px' }}>
-                    <Logs src={`/api/deployments/${d.id}/logs`} />
+                    {(active.includes(d.status) || d.status === 'pending') && (
+                      <div className="row">
+                        {d.status === 'pending' && admin && (
+                          <button className="primary" onClick={() => act(() => api(`/deployments/${d.id}/approve`, { method: 'POST' }).then(reloadDeployments))}>
+                            Approve
+                          </button>
+                        )}
+                        <button onClick={() => act(() => api(`/deployments/${d.id}/cancel`, { method: 'POST' }).then(reloadDeployments))}>{d.status === 'pending' ? 'Reject' : 'Cancel'}</button>
+                      </div>
+                    )}
+                    {d.status === 'pending' ? <p className="muted">{d.message}</p> : <Logs src={`/api/deployments/${d.id}/logs`} />}
                     {d.status === 'failed' && <Explain serviceId={s.id} deployment={d.id} />}
                     {d.image && d.status === 'replaced' && (
                       <div>
@@ -185,7 +200,8 @@ export function ServicePanel({ service: s, services, tab, first, admin, onChange
         {tab === 'metrics' && <Metrics s={s} onError={setError} onChange={onChange} />}
         {tab === 'backups' && <Backups s={s} onError={setError} />}
         {tab === 'cron' && <Cron s={s} onError={setError} />}
-        {tab === 'settings' && <Settings s={s} admin={admin} onError={setError} onChange={onChange} />}
+        {tab === 'terminal' && <Terminal key={s.id} serviceId={s.id} />}
+        {tab === 'settings' && <Settings s={s} projects={projects} admin={admin} onError={setError} onChange={onChange} />}
       </div>
     </aside>
   )
@@ -359,7 +375,7 @@ function Backups({ s, onError }: { s: Service; onError: (e: string) => void }) {
     onError('')
     try {
       await api(path, { method: 'POST' })
-      if (label !== 'backup') flash('Restored. The data from before is kept as the newest backup.')
+      if (label.startsWith('restore')) flash('Restored. The data from before is kept as the newest backup.')
       reload()
     } catch (e) {
       onError((e as Error).message)
@@ -388,6 +404,13 @@ function Backups({ s, onError }: { s: Service; onError: (e: string) => void }) {
               <span className="faint" style={{ fontSize: 12 }}>
                 {bytes(b.size)} · {ago(b.created)}
                 {b.note && ` · ${b.note}`}
+                {b.tested > 0 && b.test_result === 'ok' && ` · restore tested ${ago(b.tested)}`}
+                {b.tested > 0 && b.test_result !== 'ok' && (
+                  <span title={b.test_result} style={{ color: 'var(--danger)' }}>
+                    {' '}
+                    · restore test failed
+                  </span>
+                )}
                 {b.offsite === 'ok' && ' · copied off-site'}
                 {b.offsite && b.offsite !== 'ok' && (
                   <span title={b.offsite} style={{ color: 'var(--danger)' }}>
@@ -399,6 +422,9 @@ function Backups({ s, onError }: { s: Service; onError: (e: string) => void }) {
             </span>
             {b.status === 'ok' && (
               <span className="row">
+                <button disabled={!!busy} onClick={() => run('test-' + b.id, `/services/${s.id}/backups/${b.id}/test`)}>
+                  {busy === 'test-' + b.id ? 'Testing…' : 'Test'}
+                </button>
                 <a className="button" href={`/api/backups/${b.id}/download`}>
                   Download
                 </a>
@@ -591,7 +617,7 @@ function Usage({ s, onApply }: { s: Service; onApply: (cpu: number, memory: numb
   )
 }
 
-function Settings({ s, admin, onError, onChange }: { s: Service; admin: boolean; onError: (e: string) => void; onChange: () => void }) {
+function Settings({ s, projects, admin, onError, onChange }: { s: Service; projects: Project[]; admin: boolean; onError: (e: string) => void; onChange: () => void }) {
   const [form, setForm] = useState(() => ({
     branch: s.branch,
     root_dir: s.root_dir,
@@ -601,6 +627,10 @@ function Settings({ s, admin, onError, onChange }: { s: Service; admin: boolean;
     autodeploy: s.autodeploy,
     volume: s.volume,
     check_path: s.check_path,
+    predeploy: s.predeploy,
+    start_cmd: s.start_cmd,
+    build_cmd: s.build_cmd,
+    project_id: String(s.project_id),
     notify: s.notify as string,
     previews: s.previews,
   }))
@@ -615,7 +645,9 @@ function Settings({ s, admin, onError, onChange }: { s: Service; admin: boolean;
     e.preventDefault()
     onError('')
     const body: Record<string, unknown> = { notify: form.notify }
-    if (!isDb && !isExt) Object.assign(body, { port: Number(form.port) || 0, domain: form.domain, volume: form.volume.trim(), check_path: form.check_path.trim() })
+    if (!isDb && !isExt) Object.assign(body, { port: Number(form.port) || 0, domain: form.domain, volume: form.volume.trim(), check_path: form.check_path.trim(), predeploy: form.predeploy, start_cmd: form.start_cmd })
+    if (!isDb && !isExt && s.source !== 'image') body.build_cmd = form.build_cmd
+    if (Number(form.project_id) !== s.project_id) body.project_id = Number(form.project_id)
     if (isGit) Object.assign(body, { branch: form.branch, root_dir: form.root_dir })
     if (s.source === 'github') body.autodeploy = form.autodeploy
     if (s.source === 'github' && !s.parent_id) body.previews = form.previews
@@ -686,13 +718,38 @@ function Settings({ s, admin, onError, onChange }: { s: Service; admin: boolean;
               </label>
             </div>
             <label>
-              Uptime check <input value={form.check_path} onChange={set('check_path')} placeholder="Off · e.g. /health" />
+              Health check path <input value={form.check_path} onChange={set('check_path')} placeholder="Off · e.g. /health" />
+            </label>
+            <h2>Deploy</h2>
+            {s.source !== 'image' && (
+              <label>
+                Build command <input className="mono" value={form.build_cmd} onChange={set('build_cmd')} placeholder="auto" />
+              </label>
+            )}
+            <label>
+              Pre-deploy command <input className="mono" value={form.predeploy} onChange={set('predeploy')} placeholder="npm run migrate" />
+            </label>
+            <label>
+              Start command <input className="mono" value={form.start_cmd} onChange={set('start_cmd')} placeholder="auto" />
             </label>
             <h2>Storage</h2>
             <label>
               Volume path <input value={form.volume} onChange={set('volume')} placeholder="/data" />
             </label>
           </>
+        )}
+        {!isExt && !s.parent_id && projects.length > 0 && (
+          <div className="spread">
+            <h2>Project</h2>
+            <select style={{ width: 'auto' }} value={form.project_id} onChange={set('project_id')} aria-label="Project">
+              <option value="0">Default</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </div>
         )}
         <div className="spread">
           <h2>Alerts</h2>

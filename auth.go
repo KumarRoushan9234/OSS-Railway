@@ -65,7 +65,7 @@ func (c *credentials) validate() error {
 }
 
 func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
-	if a.limiter.blocked(clientIP(r)) {
+	if a.limiter.blocked(a.clientIP(r)) {
 		httpError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
@@ -80,7 +80,7 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 	want, err := os.ReadFile(a.setupCodePath())
 	got := strings.ToUpper(strings.TrimSpace(c.Code))
 	if err != nil || subtle.ConstantTimeCompare([]byte(got), []byte(strings.TrimSpace(string(want)))) != 1 {
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusUnauthorized, "wrong setup code")
 		return
 	}
@@ -105,7 +105,7 @@ func (a *App) handleSetup(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
-	if a.limiter.blocked(clientIP(r)) {
+	if a.limiter.blocked(a.clientIP(r)) {
 		httpError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
@@ -119,7 +119,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, sql.ErrNoRows) {
 		// Same cost as a real check, so response time does not reveal which emails exist.
 		bcrypt.CompareHashAndPassword(dummyHash(), []byte(c.Password))
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusUnauthorized, "wrong email or password")
 		return
 	}
@@ -128,7 +128,7 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if bcrypt.CompareHashAndPassword([]byte(hash), []byte(c.Password)) != nil {
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusUnauthorized, "wrong email or password")
 		return
 	}
@@ -210,6 +210,10 @@ func (a *App) auth(next http.HandlerFunc) http.HandlerFunc {
 				httpError(w, http.StatusForbidden, "this token is read-only")
 				return
 			}
+			if scope == "full" && a.needsApproval(bearer) && !allowedWithApproval(r) {
+				httpError(w, http.StatusForbidden, approvalRefusal)
+				return
+			}
 			next(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, uid)))
 			return
 		}
@@ -264,13 +268,14 @@ func isHTTPS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
-// clientIP trusts X-Forwarded-For only from Caddy, which sits on the private docker network.
-func clientIP(r *http.Request) string {
+// clientIP is who sent the request. Only Caddy's X-Forwarded-For is believed: apps share the
+// panel's network and can call it directly, and would otherwise choose the address that the
+// sign-in rate limit and the audit log see. The last entry is the one Caddy itself added.
+func (a *App) clientIP(r *http.Request) string {
 	host, _, _ := net.SplitHostPort(r.RemoteAddr)
-	if ip := net.ParseIP(host); ip != nil && ip.IsPrivate() {
-		if f := r.Header.Get("X-Forwarded-For"); f != "" {
-			return strings.TrimSpace(strings.Split(f, ",")[0])
-		}
+	if f := r.Header.Get("X-Forwarded-For"); f != "" && a.caddyPeer.is(net.ParseIP(host)) {
+		hops := strings.Split(f, ",")
+		return strings.TrimSpace(hops[len(hops)-1])
 	}
 	return host
 }

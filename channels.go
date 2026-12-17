@@ -29,7 +29,7 @@ const (
 // failureKinds need a person: something is down or lost. A single crash that restarted is not one.
 var failureKinds = map[string]bool{
 	"crash_loop": true, "oom": true, "unhealthy": true, "down": true,
-	"deploy_failed": true, "backup_failed": true, "cron_failed": true,
+	"deploy_failed": true, "approval": true, "backup_failed": true, "cron_failed": true,
 }
 
 func validNotifyRule(r string) bool {

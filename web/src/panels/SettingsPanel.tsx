@@ -9,6 +9,7 @@ import { AISettings, BackupsPage, InBrowser, RemoteAccessPage } from './Integrat
 import { AlertsPage, ReportPage, StatusPage } from './Monitoring'
 import { connectGitHub } from './NewService'
 import { Team } from './Team'
+import { FreezeSettings, Registries } from './Deploys'
 import { useServerSettings, type SettingsForm } from './useServerSettings'
 
 interface Page {
@@ -26,6 +27,8 @@ const pages: Page[] = [
   { id: 'domains', label: 'Domains', group: 'Server', admin: true },
   { id: 'github', label: 'GitHub', group: 'Server', admin: true },
   { id: 'team', label: 'Team', group: 'Server', admin: true },
+  { id: 'registries', label: 'Registries', group: 'Server', admin: true },
+  { id: 'freeze', label: 'Deploy freeze', group: 'Server', admin: true },
   { id: 'access', label: 'Remote access', group: 'Server', admin: true },
   { id: 'backups', label: 'Off-site backups', group: 'Server', admin: true },
   { id: 'ai', label: 'AI analysis', group: 'Server', admin: true },
@@ -102,11 +105,15 @@ function PageBody({ id, f, browser, services, highlight }: { id: string; f: Sett
       return <AISettings />
     case 'activity':
       return <Activity />
+    case 'registries':
+      return <Registries />
   }
   if (!f.s) return null
   switch (id) {
     case 'domains':
       return <Domains f={f} />
+    case 'freeze':
+      return <FreezeSettings f={f} />
     case 'github':
       return <GitHub browser={browser} />
     case 'alerts':

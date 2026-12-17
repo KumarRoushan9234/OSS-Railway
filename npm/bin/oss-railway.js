@@ -14,6 +14,7 @@ const DRY_RUN = process.env.OSSR_DRY_RUN === '1';
 const USAGE = `Usage:
   oss-railway setup <user@host> [-p port] [-i identityFile]   install on a server over SSH
   oss-railway install                                         install on this Linux server (as root)
+  oss-railway up [folder] [--name app] --url <panel-address> --token <ossr_token>   deploy a folder, no Git needed
   oss-railway mcp --url <panel-address> --token <ossr_token>  let Claude Desktop and other MCP clients use a panel
   oss-railway help                                            show this help`;
 
@@ -117,6 +118,21 @@ ${USAGE}`);
   require('./mcp-bridge').runBridge({ url, token }).catch((err) => fail(err.message));
 }
 
+function up(argv) {
+  const options = { url: process.env.OSSR_URL, token: process.env.OSSR_TOKEN };
+  for (let i = 0; i < argv.length; i++) {
+    const flag = /^--(url|token|name)$/.exec(argv[i]);
+    if (flag && argv[i + 1]) options[flag[1]] = argv[++i];
+    else if (!argv[i].startsWith('-') && !options.dir) options.dir = argv[i];
+    else fail(`invalid argument: ${argv[i]}\n${USAGE}`);
+  }
+  if (!options.url || !options.token) fail(`give the panel address and a token (--url and --token, or OSSR_URL and OSSR_TOKEN)\n${USAGE}`);
+  require('./up').up(options).catch((err) => {
+    console.error(`oss-railway: ${err.message}`);
+    process.exit(1);
+  });
+}
+
 const [cmd, ...rest] = process.argv.slice(2);
 switch (cmd) {
   case 'setup':
@@ -124,6 +140,9 @@ switch (cmd) {
     break;
   case 'install':
     install().catch((err) => fail(err.message));
+    break;
+  case 'up':
+    up(rest);
     break;
   case 'mcp':
     try {

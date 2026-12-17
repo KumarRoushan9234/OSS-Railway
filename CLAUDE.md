@@ -21,6 +21,7 @@ Self-hosted Railway-like PaaS. One Go binary (API + embedded dashboard) that dri
 - Containers, networks and volumes the panel owns are prefixed `ossr-` and labelled `ossr.service=<id>`
 - Never put secrets in logs. Env values are encrypted with the key in `<data>/secret.key`
 - Shell out with `exec.Command(name, args...)` only — never a shell string
+- Service variables never go into a CLI's environment (it reads DOCKER_HOST, DOCKER_CONFIG, LD_PRELOAD…): containers that carry them are created through the Engine API (`engine.go`), and builds get them as `--secret src=` files
 - Audit: every non-GET `/api` request is logged by middleware; never log request bodies
 - Security routes (tokens, 2FA, passkeys, password) use `authSession` and team, the dashboard tunnel and GitHub App setup use `adminSession` (browser only); `auth` and `admin` also accept API tokens (the desktop app runs the dashboard on a token). App tunnels and local connections (`apptunnels.go`) are `admin`; the desktop proxy adds `/__ossr/browser` and `/__ossr/ports`
 - Docs: `docs/PRD.md`, `docs/RESEARCH.md`, `docs/ROADMAP.md`; website in `site/`

@@ -303,6 +303,10 @@ func (a *App) scheduler(ctx context.Context) {
 				}
 			}
 		}
+		if week, due := restoreTestDue(n, a.setting("last_restore_test")); due {
+			a.setSetting("last_restore_test", week)
+			go a.testLatestBackups(ctx) // slow: cron and uptime checks must not wait for it
+		}
 		if n.Minute() == 0 {
 			a.db.Exec(`DELETE FROM metrics WHERE ts < ?`, n.Add(-metricsKeep).Unix())
 			a.db.Exec(`DELETE FROM alerts WHERE ts < ?`, n.Add(-90*24*time.Hour).Unix())

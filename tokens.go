@@ -45,11 +45,12 @@ type apiToken struct {
 	Created  int64  `json:"created"`
 	LastUsed int64  `json:"last_used"`
 	Expires  int64  `json:"expires"`
+	Approval bool   `json:"approval"` // may only read and ask for deploys
 }
 
 // GET /api/tokens
 func (a *App) handleTokens(w http.ResponseWriter, r *http.Request) {
-	rows, err := a.db.Query(`SELECT id, name, scope, created, last_used, expires FROM api_tokens WHERE user_id = ? ORDER BY id DESC`, uidFrom(r))
+	rows, err := a.db.Query(`SELECT id, name, scope, created, last_used, expires, approval FROM api_tokens WHERE user_id = ? ORDER BY id DESC`, uidFrom(r))
 	if err != nil {
 		serverError(w, a, err)
 		return
@@ -58,7 +59,7 @@ func (a *App) handleTokens(w http.ResponseWriter, r *http.Request) {
 	out := []apiToken{}
 	for rows.Next() {
 		var t apiToken
-		if rows.Scan(&t.ID, &t.Name, &t.Scope, &t.Created, &t.LastUsed, &t.Expires) == nil {
+		if rows.Scan(&t.ID, &t.Name, &t.Scope, &t.Created, &t.LastUsed, &t.Expires, &t.Approval) == nil {
 			out = append(out, t)
 		}
 	}
@@ -68,9 +69,10 @@ func (a *App) handleTokens(w http.ResponseWriter, r *http.Request) {
 // POST /api/tokens {name, scope}: returns the token once.
 func (a *App) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name    string `json:"name"`
-		Scope   string `json:"scope"`
-		Expires int    `json:"expires_days"` // 0 = never
+		Name     string `json:"name"`
+		Scope    string `json:"scope"`
+		Expires  int    `json:"expires_days"` // 0 = never
+		Approval bool   `json:"approval"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -97,7 +99,7 @@ func (a *App) handleCreateToken(w http.ResponseWriter, r *http.Request) {
 		expires = now() + int64(in.Expires)*86400
 	}
 	token := tokenPrefix + randomToken(24)
-	res, err := a.db.Exec(`INSERT INTO api_tokens(name, token_hash, scope, created, expires, user_id) VALUES(?, ?, ?, ?, ?, ?)`, in.Name, sha256Hex(token), in.Scope, now(), expires, uidFrom(r))
+	res, err := a.db.Exec(`INSERT INTO api_tokens(name, token_hash, scope, created, expires, user_id, approval) VALUES(?, ?, ?, ?, ?, ?, ?)`, in.Name, sha256Hex(token), in.Scope, now(), expires, uidFrom(r), in.Approval && in.Scope == "full")
 	if err != nil {
 		serverError(w, a, err)
 		return

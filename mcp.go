@@ -172,6 +172,10 @@ func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, sc
 			return nil, errors.New("no service named " + strconv.Quote(args.Name) + "; call list_services")
 		}
 	}
+	agent := a.needsApproval(bearer)
+	if agent && mcpTools[i].write && name != "deploy" && name != "rollback" {
+		return nil, errors.New(approvalRefusal)
+	}
 	switch name {
 	case "list_services":
 		services, err := a.services()
@@ -218,11 +222,17 @@ func (a *App) callTool(ctx context.Context, name string, raw json.RawMessage, sc
 			"ports": listeningPorts(a.cfg.HostProc), "containers": a.hostContainers(ctx),
 		}, nil
 	case "deploy":
-		id, err := a.deploy(s, "mcp", "")
+		id, err := a.deployAs(requester{needsApproval: agent}, s, "mcp", "")
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"deployment": id, "status": "queued", "next": "call service_status to follow progress"}, nil
+		var status string
+		a.db.QueryRow(`SELECT status FROM deployments WHERE id = ?`, id).Scan(&status)
+		next := "call service_status to follow progress"
+		if status == "pending" {
+			next = "an admin has to approve it in the dashboard"
+		}
+		return map[string]any{"deployment": id, "status": status, "next": next}, nil
 	case "restart":
 		if s.Container == "" {
 			return nil, errors.New("not deployed yet")

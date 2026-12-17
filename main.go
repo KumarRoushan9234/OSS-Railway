@@ -36,12 +36,17 @@ type App struct {
 	key []byte
 	log *slog.Logger
 
-	deployMu sync.Mutex           // one build at a time: small VPSes run out of RAM otherwise
-	building map[int64]bool       // service id -> deploy queued or running
-	stopping map[string]time.Time // containers we stopped on purpose (not crashes)
-	mu       sync.Mutex           // guards building and stopping
-	limiter  *rateLimiter
-	api      http.Handler // the API routes alone, so MCP tools can run the same handlers in-process
+	slotOnce  sync.Once
+	buildSlot chan struct{}                // one build at a time: small VPSes run out of RAM otherwise
+	cancels   map[int64]context.CancelFunc // deployment id -> stops it
+	building  map[int64]bool               // service id -> deploy queued or running
+	stopping  map[string]time.Time         // containers we stopped on purpose (not crashes)
+	mu        sync.Mutex                   // guards building, cancels and stopping
+	term      terminals                    // open web terminals
+	limiter   *rateLimiter
+	caddyPeer proxyPeer    // whose X-Forwarded-For to believe
+	api       http.Handler // the API routes alone, so MCP tools can run the same handlers in-process
+	eng       *engine      // Docker Engine API client; nil = the daemon at DOCKER_HOST (tests set a fake)
 }
 
 func env(key, def string) string {
@@ -69,7 +74,7 @@ func main() {
 }
 
 func run(cfg Config, log *slog.Logger) error {
-	for _, dir := range []string{"builds", "logs", "backups"} {
+	for _, dir := range []string{"builds", "logs", "backups", "uploads"} {
 		if err := os.MkdirAll(filepath.Join(cfg.DataDir, dir), 0o700); err != nil {
 			return err
 		}

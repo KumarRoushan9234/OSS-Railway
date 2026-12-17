@@ -36,7 +36,14 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **No Dockerfile needed**: [Railpack](https://railpack.com) detects Node, Python, Go, PHP, Ruby, Java, Rust, .NET, Elixir and more
 - **Databases in one click**: Postgres, MySQL, Redis, MongoDB, linked to apps by dragging a line or with `${{db.DATABASE_URL}}`
 - **Automatic HTTPS** through Caddy, with a free `name.<ip>.sslip.io` address until you add your own domain
-- **Safe deploys**: health-checked switchover, one-click rollback
+- **Safe deploys**: a new version takes visitors only once it is healthy (its port, or a health check path you set), one-click rollback, cancel a running deploy
+- **Build, pre-deploy and start commands**: a failed pre-deploy command (a migration, say) leaves the running version in place
+- **Deploy a folder without Git**: `npx oss-railway up` sends the folder you are in; `.env` files and `node_modules` stay on your computer
+- **Private images**: save registry logins once, encrypted
+- **Projects and environments**: each project has its own private network, so its apps can't reach another project's databases; copy a project to make a staging one
+- **Web terminal**: a shell in any running container, for admins in the browser
+- **Approvals and freeze windows**: mark an agent's token "needs approval" and it can only read and ask for deploys; set weekly windows when deploys wait for an admin
+- **Restore tests**: once a week every newest backup is restored into a throwaway database, and you hear about it if it fails
 - **Docker Compose import**: paste a `docker-compose.yml`; image services, ports, variables, volumes and start order come across, and services reach each other by their Compose names
 - **Pull request previews**: each pull request on a GitHub service gets its own copy at its own address, rebuilt on every push and removed when the pull request closes (forks are never built)
 - **Team accounts**: invite people with a one-time link as admin, member (deploys and edits) or viewer (read-only)
@@ -52,7 +59,7 @@ The installer only adds rules to a firewall that is already on, and never touche
 - **Cron jobs, volumes and templates**: scheduled commands in your app's image, persistent folders, and one-click n8n, Uptime Kuma, Umami, Ghost, Vaultwarden and Gitea
 - **Updates from the dashboard**: the panel checks for new releases, updates in one click and goes back to the old version if the new one does not start; it backs up its own data daily
 - **Sign-in security**: two-factor with any authenticator app, recovery codes, an emailed link if you lose your phone, passkeys, password change, audit log of every change
-- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 35 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables, limits, volumes, cron jobs, uptime checks and alert rules, restore backups, create apps from templates, import Compose files, turn on pull request previews, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
+- **AI agents**: API tokens and an MCP endpoint (`/api/mcp`, 37 tools) so Claude and other agents can monitor, deploy, restart, roll back, set variables, limits, volumes, cron jobs, uptime checks and alert rules, restore backups, create apps from templates, import Compose files, turn on pull request previews, and adopt containers. Claude Desktop connects through `npx oss-railway mcp`
 - **AI log analysis**: "Explain with AI" on failed deploys, using Ollama on your own machine or any OpenAI-compatible API
 - **Remote access and tunnels**: the dashboard through a Cloudflare Tunnel with no public IP or open ports; any app at its own `https://<words>.trycloudflare.com` address in one click; and, in the desktop app, a port on your computer that reaches any service on the server (open the database in TablePlus or `psql` without publishing it)
 - **Settings as pages**: Alerts (channels and full history), Daily report (today's report, send now), Status page (with every app's uptime), Off-site backups (storage and every backup's copy), Activity (search, filters, details) each have their own page

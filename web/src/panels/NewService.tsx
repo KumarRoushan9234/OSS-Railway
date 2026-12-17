@@ -15,7 +15,7 @@ interface Repo {
   default_branch: string
   private: boolean
 }
-type Step = null | 'git' | 'image' | 'postgres' | 'mysql' | 'redis' | 'mongo' | 'template' | 'compose'
+type Step = null | 'git' | 'image' | 'postgres' | 'mysql' | 'redis' | 'mongo' | 'template' | 'compose' | 'folder'
 interface ComposePlan {
   services: { name: string; image: string; port: number; volume: string; env: string[]; after: string[] | null; notes: string[] }[]
   skipped: { name: string; reason: string }[]
@@ -57,7 +57,7 @@ export async function connectGitHub(anyAccount: boolean) {
 }
 
 // One box: type to filter options and GitHub repos, or paste an image or Git URL to deploy it directly.
-export function NewService({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+export function NewService({ project, panelUrl, onClose, onCreated }: { project: number; panelUrl: string; onClose: () => void; onCreated: () => void }) {
   const [gh, setGh] = useState<GitHub | null>(null)
   const [repos, setRepos] = useState<Repo[] | null>(null)
   const [query, setQuery] = useState('')
@@ -84,7 +84,7 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
     setBusy(true)
     setError('')
     try {
-      const s = await api<Service>('/services', { method: 'POST', body })
+      const s = await api<Service>('/services', { method: 'POST', body: { ...body, project_id: project } })
       onCreated()
       go(body.source === 'github' || body.source === 'git' ? `/s/${s.id}/variables?first=1` : `/s/${s.id}`)
     } catch (e) {
@@ -98,7 +98,7 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
     setBusy(true)
     setError('')
     try {
-      const created = await api<Service[]>(`/templates/${t.id}`, { method: 'POST', body: { name: n } })
+      const created = await api<Service[]>(`/templates/${t.id}`, { method: 'POST', body: { name: n, project_id: project } })
       onCreated()
       const app = created.find((c) => c.kind === 'app') ?? created[0]
       go(`/s/${app.id}`)
@@ -136,6 +136,7 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
     { id: 'git', label: 'Public Git URL', icon: 'git' },
     { id: 'image', label: 'Docker image', icon: 'box' },
     { id: 'compose', label: 'Docker Compose file', icon: 'box' },
+    { id: 'folder', label: 'Folder on my computer', icon: 'box' },
   ] as const)
     if (matches(c.label, q)) commands.push({ ...c, group: 'Deploy', run: () => open(c.id) })
   for (const d of databases) if (matches(d.label, q) || matches('database', q)) commands.push({ id: d.id, label: d.label, icon: 'database', group: 'Database', run: () => open(d.id, d.id) })
@@ -185,8 +186,21 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
 
   return (
     <Modal onClose={onClose} label="New service">
-      {step === 'compose' ? (
-        <ComposeImport onBack={() => open(null)} onCreated={onCreated} />
+      {step === 'folder' ? (
+        <div className="modal-form">
+          <div className="row">
+            <button type="button" className="ghost icon" onClick={() => open(null)} aria-label="Back">
+              <Icon name="arrow" />
+            </button>
+            <h2>Folder on my computer</h2>
+          </div>
+          <p className="muted" style={{ fontSize: 13 }}>
+            Run this in the folder, with a full-access token from Settings.
+          </p>
+          <code style={{ wordBreak: 'break-all' }}>{`npx oss-railway up --url ${panelUrl} --token <token>`}</code>
+        </div>
+      ) : step === 'compose' ? (
+        <ComposeImport project={project} onBack={() => open(null)} onCreated={onCreated} />
       ) : step === null ? (
         <>
           <CommandList commands={commands} query={query} onQuery={setQuery} placeholder="Repo, image or database…" />
@@ -244,7 +258,7 @@ export function NewService({ onClose, onCreated }: { onClose: () => void; onCrea
 }
 
 // Paste a docker-compose.yml: the first press shows what will be created, the second creates it.
-function ComposeImport({ onBack, onCreated }: { onBack: () => void; onCreated: () => void }) {
+function ComposeImport({ project, onBack, onCreated }: { project: number; onBack: () => void; onCreated: () => void }) {
   const [yaml, setYaml] = useState('')
   const [plan, setPlan] = useState<ComposePlan | null>(null)
   const [error, setError] = useState('')
@@ -257,7 +271,7 @@ function ComposeImport({ onBack, onCreated }: { onBack: () => void; onCreated: (
     try {
       if (!plan) setPlan(await api<ComposePlan>('/compose', { method: 'POST', body: { yaml } }))
       else {
-        const r = await api<{ services: Service[] }>('/compose', { method: 'POST', body: { yaml, create: true } })
+        const r = await api<{ services: Service[] }>('/compose', { method: 'POST', body: { yaml, create: true, project_id: project } })
         onCreated()
         go(`/s/${r.services[r.services.length - 1].id}`)
       }

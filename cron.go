@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
 	"os/exec"
 	"strconv"
 	"strings"
@@ -253,38 +253,66 @@ func (a *App) execCron(ctx context.Context, s *Service, j *cronJob) (string, int
 	if err != nil {
 		return "", -1, err
 	}
-	name := fmt.Sprintf("ossr-%s-cron-%d-%d", s.Name, j.ID, time.Now().Unix())
-	args := []string{"run", "--rm", "--name", name, "--network", a.cfg.Network,
-		"--label", "ossr.service=" + strconv.FormatInt(s.ID, 10), "--label", "ossr.cron=" + strconv.FormatInt(j.ID, 10),
-		"--log-driver", "none", "--entrypoint", "sh"}
-	args = append(args, limitArgs(s)...)
-	if s.Volume != "" {
-		args = append(args, "-v", appVolume(s)+":"+s.Volume)
+	if err := a.ensureNetworks(ctx, s.ProjectID); err != nil {
+		return "", -1, err
 	}
-	env := os.Environ()
-	for _, k := range sortedKeys(vars) {
-		args = append(args, "-e", k) // values through the environment, never in arguments
-		env = append(env, k+"="+vars[k])
-	}
-	args = append(args, image, "-c", j.Command)
-	cmd := exec.CommandContext(ctx, "docker", args...)
-	cmd.Env = env
 	out := &limitedBuffer{max: cronOutput}
-	cmd.Stdout, cmd.Stderr = out, out
-	err = cmd.Run()
+	code, err := a.runOnce(ctx, a.cronContainer(s, j, image, vars, fmt.Sprintf("ossr-%s-cron-%d-%d", s.Name, j.ID, time.Now().Unix())), out)
 	if ctx.Err() == context.DeadlineExceeded {
-		docker(context.Background(), "rm", "-f", name)
 		return out.String(), -1, fmt.Errorf("stopped after %s", cronTimeout)
 	}
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		code := exit.ExitCode()
-		if code == 127 && strings.Contains(out.String(), "executable file not found") {
-			return out.String(), code, errors.New("this image has no shell (sh), so it cannot run cron commands")
-		}
-		return out.String(), code, nil
+	if strings.Contains(out.String(), "executable file not found") {
+		return out.String(), 127, errNoShell
 	}
-	return out.String(), 0, err
+	return out.String(), code, err
+}
+
+var errNoShell = errors.New("this image has no shell (sh), so it cannot run commands")
+
+// runOnce runs a container to completion, writes its output to w and returns its exit code.
+// It is created through the Engine API so variables never reach the docker CLI; `docker start -a`
+// then needs none of them.
+func (a *App) runOnce(ctx context.Context, spec containerSpec, w io.Writer) (int, error) {
+	if _, err := a.createContainer(ctx, spec, io.Discard); err != nil {
+		return -1, err
+	}
+	defer removeContainerQuiet(context.WithoutCancel(ctx), spec.Name) // if it never started, AutoRemove can't
+	cmd := exec.CommandContext(ctx, "docker", "start", "-a", spec.Name)
+	cmd.Stdout, cmd.Stderr, cmd.WaitDelay = w, w, killWait
+	err := cmd.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && ctx.Err() == nil {
+		return exit.ExitCode(), nil
+	}
+	return 0, err
+}
+
+// preDeploy runs the service's command in the new image before it takes over: migrations, mostly.
+func (a *App) preDeploy(ctx context.Context, s *Service, id int64, image string, vars map[string]string, w io.Writer) error {
+	spec := a.cronContainer(s, &cronJob{Command: s.Predeploy}, image, vars, fmt.Sprintf("ossr-%s-predeploy-%d", s.Name, id))
+	spec.Labels = map[string]string{"ossr.service": strconv.FormatInt(s.ID, 10), "ossr.cron": "predeploy"} // ossr.cron: its exit is not a crash
+	code, err := a.runOnce(ctx, spec, w)
+	if err != nil {
+		return err
+	}
+	if code != 0 {
+		return fmt.Errorf("the pre-deploy command failed with exit code %d; the running version was not changed", code)
+	}
+	return nil
+}
+
+// cronContainer runs the job's command with sh -c in the app's image, with its variables, volume
+// and limits, and is removed when it exits. Its output is read by attaching, so it keeps no log.
+func (a *App) cronContainer(s *Service, j *cronJob, image string, vars map[string]string, name string) containerSpec {
+	c := containerSpec{
+		Name: name, Image: image, Env: vars, Network: a.network(s.ProjectID), LogDriver: "none", AutoRemove: true,
+		Entrypoint: []string{"sh"}, Cmd: []string{"-c", j.Command}, CPU: s.CPU, MemoryMB: s.Memory,
+		Labels: map[string]string{"ossr.service": strconv.FormatInt(s.ID, 10), "ossr.cron": strconv.FormatInt(j.ID, 10)},
+	}
+	if s.Volume != "" {
+		c.Binds = []string{appVolume(s) + ":" + s.Volume}
+	}
+	return c
 }
 
 // liveImage is the image of the app's latest live deployment.

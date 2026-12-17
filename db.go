@@ -142,7 +142,7 @@ func openDB(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1) // SQLite: one writer, avoids "database is locked"
-	if _, err := db.Exec(schema + cronSchema + uptimeSchema + teamSchema); err != nil {
+	if _, err := db.Exec(schema + cronSchema + uptimeSchema + teamSchema + projectSchema + registrySchema); err != nil {
 		return nil, err
 	}
 	// Columns added after v0.1. SQLite has no ADD COLUMN IF NOT EXISTS, so "duplicate column" is expected.
@@ -151,21 +151,28 @@ func openDB(path string) (*sql.DB, error) {
 		"services ADD COLUMN memory INTEGER NOT NULL DEFAULT 0", // memory limit in MB, 0 = no limit
 		"services ADD COLUMN x REAL NOT NULL DEFAULT 0",         // canvas position
 		"services ADD COLUMN y REAL NOT NULL DEFAULT 0",
-		"users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''",    // encrypted; '' = 2FA off
-		"users ADD COLUMN totp_pending TEXT NOT NULL DEFAULT ''",   // encrypted; set while enrolling
-		"users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0",    // last accepted time step (no replays)
-		"api_tokens ADD COLUMN expires INTEGER NOT NULL DEFAULT 0", // unix time; 0 = never
-		"users ADD COLUMN webauthn_id TEXT NOT NULL DEFAULT ''",    // random passkey user handle
-		"services ADD COLUMN volume TEXT NOT NULL DEFAULT ''",      // app's persistent folder, e.g. /data; '' = none
-		"backups ADD COLUMN offsite TEXT NOT NULL DEFAULT ''",      // '' | ok | the S3/R2 upload error
-		"backups ADD COLUMN note TEXT NOT NULL DEFAULT ''",         // why it was taken: daily, manual, before restore
-		"services ADD COLUMN notify TEXT NOT NULL DEFAULT ''",      // alert rule: '' all, failures, off
-		"services ADD COLUMN check_path TEXT NOT NULL DEFAULT ''",  // uptime check path, e.g. /health; '' = off
-		"users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'",      // admin | member | viewer; the first account is admin
-		"api_tokens ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0", // the account whose rights the token has
-		"services ADD COLUMN previews INTEGER NOT NULL DEFAULT 0",  // deploy each pull request as its own service
-		"services ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0", // a pull request preview's service
-		"services ADD COLUMN pr INTEGER NOT NULL DEFAULT 0",        // a preview's pull request number
+		"users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''",     // encrypted; '' = 2FA off
+		"users ADD COLUMN totp_pending TEXT NOT NULL DEFAULT ''",    // encrypted; set while enrolling
+		"users ADD COLUMN totp_last INTEGER NOT NULL DEFAULT 0",     // last accepted time step (no replays)
+		"api_tokens ADD COLUMN expires INTEGER NOT NULL DEFAULT 0",  // unix time; 0 = never
+		"users ADD COLUMN webauthn_id TEXT NOT NULL DEFAULT ''",     // random passkey user handle
+		"services ADD COLUMN volume TEXT NOT NULL DEFAULT ''",       // app's persistent folder, e.g. /data; '' = none
+		"backups ADD COLUMN offsite TEXT NOT NULL DEFAULT ''",       // '' | ok | the S3/R2 upload error
+		"backups ADD COLUMN note TEXT NOT NULL DEFAULT ''",          // why it was taken: daily, manual, before restore
+		"services ADD COLUMN notify TEXT NOT NULL DEFAULT ''",       // alert rule: '' all, failures, off
+		"services ADD COLUMN check_path TEXT NOT NULL DEFAULT ''",   // uptime check path, e.g. /health; '' = off
+		"users ADD COLUMN role TEXT NOT NULL DEFAULT 'admin'",       // admin | member | viewer; the first account is admin
+		"api_tokens ADD COLUMN user_id INTEGER NOT NULL DEFAULT 0",  // the account whose rights the token has
+		"services ADD COLUMN previews INTEGER NOT NULL DEFAULT 0",   // deploy each pull request as its own service
+		"services ADD COLUMN parent_id INTEGER NOT NULL DEFAULT 0",  // a pull request preview's service
+		"services ADD COLUMN pr INTEGER NOT NULL DEFAULT 0",         // a preview's pull request number
+		"services ADD COLUMN predeploy TEXT NOT NULL DEFAULT ''",    // run before a new version takes traffic
+		"services ADD COLUMN start_cmd TEXT NOT NULL DEFAULT ''",    // '' = what the image starts
+		"services ADD COLUMN build_cmd TEXT NOT NULL DEFAULT ''",    // '' = what Railpack detects
+		"services ADD COLUMN project_id INTEGER NOT NULL DEFAULT 0", // 0 = the default project
+		"api_tokens ADD COLUMN approval INTEGER NOT NULL DEFAULT 0", // 1 = may only read and ask for deploys
+		"backups ADD COLUMN tested INTEGER NOT NULL DEFAULT 0",      // when a restore test last ran
+		"backups ADD COLUMN test_result TEXT NOT NULL DEFAULT ''",   // ok, or why it failed
 	} {
 		if _, err := db.Exec("ALTER TABLE " + col); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return nil, err
@@ -241,17 +248,21 @@ type Service struct {
 	Previews   bool    `json:"previews"`
 	ParentID   int64   `json:"parent_id"` // set on a pull request preview
 	PR         int     `json:"pr"`
+	Predeploy  string  `json:"predeploy"`
+	StartCmd   string  `json:"start_cmd"`
+	BuildCmd   string  `json:"build_cmd"`
+	ProjectID  int64   `json:"project_id"`
 	X          float64 `json:"x"`
 	Y          float64 `json:"y"`
 	Container  string  `json:"-"`
 	Created    int64   `json:"created"`
 }
 
-const serviceCols = `id, name, source, repo, branch, image, root_dir, port, domain, autodeploy, cpu, memory, volume, notify, check_path, previews, parent_id, pr, x, y, container, created`
+const serviceCols = `id, name, source, repo, branch, image, root_dir, port, domain, autodeploy, cpu, memory, volume, notify, check_path, previews, parent_id, pr, predeploy, start_cmd, build_cmd, project_id, x, y, container, created`
 
 func scanService(row interface{ Scan(...any) error }) (*Service, error) {
 	s := &Service{}
-	err := row.Scan(&s.ID, &s.Name, &s.Source, &s.Repo, &s.Branch, &s.Image, &s.RootDir, &s.Port, &s.Domain, &s.AutoDeploy, &s.CPU, &s.Memory, &s.Volume, &s.Notify, &s.CheckPath, &s.Previews, &s.ParentID, &s.PR, &s.X, &s.Y, &s.Container, &s.Created)
+	err := row.Scan(&s.ID, &s.Name, &s.Source, &s.Repo, &s.Branch, &s.Image, &s.RootDir, &s.Port, &s.Domain, &s.AutoDeploy, &s.CPU, &s.Memory, &s.Volume, &s.Notify, &s.CheckPath, &s.Previews, &s.ParentID, &s.PR, &s.Predeploy, &s.StartCmd, &s.BuildCmd, &s.ProjectID, &s.X, &s.Y, &s.Container, &s.Created)
 	return s, err
 }
 

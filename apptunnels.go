@@ -81,7 +81,7 @@ func (a *App) handleStartServiceTunnel(w http.ResponseWriter, r *http.Request) {
 	name := serviceTunnelName(s.ID)
 	removeContainerQuiet(ctx, name)
 	_, err := docker(ctx, "run", "-d", "--name", name, "--restart", "unless-stopped",
-		"--network", a.cfg.Network, "--label", "ossr.role=tunnel", "--label", "ossr.tunnel="+strconv.FormatInt(s.ID, 10),
+		"--network", a.network(s.ProjectID), "--label", "ossr.role=tunnel", "--label", "ossr.tunnel="+strconv.FormatInt(s.ID, 10),
 		"--log-opt", "max-size=1m", tunnelImage, "tunnel", "--no-autoupdate", "--url", "http://"+net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		serverError(w, a, err)

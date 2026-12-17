@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -100,10 +101,13 @@ func (a *App) createPreview(parent *Service, pr int, branch string) (*Service, e
 	if _, err := a.serviceByName(name); err == nil {
 		return nil, fmt.Errorf("a service named %s already exists", name)
 	}
+	if why := a.nameClash(name); why != "" {
+		return nil, fmt.Errorf("the name %s can't be used: %s", name, why)
+	}
 	// Previews deploy on pull request events only, so a push to the branch is not built twice.
-	res, err := a.db.Exec(`INSERT INTO services(name, source, repo, branch, root_dir, port, volume, cpu, memory, autodeploy, parent_id, pr, x, y, created)
-		VALUES(?, 'github', ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
-		name, parent.Repo, branch, parent.RootDir, parent.Port, parent.Volume, parent.CPU, parent.Memory, parent.ID, pr,
+	res, err := a.db.Exec(`INSERT INTO services(name, source, repo, branch, root_dir, port, volume, cpu, memory, check_path, start_cmd, build_cmd, project_id, autodeploy, parent_id, pr, x, y, created)
+		VALUES(?, 'github', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+		name, parent.Repo, branch, parent.RootDir, parent.Port, parent.Volume, parent.CPU, parent.Memory, parent.CheckPath, parent.StartCmd, parent.BuildCmd, parent.ProjectID, parent.ID, pr,
 		parent.X+float64(40*(count+1)), parent.Y+float64(140*(count+1)), now())
 	if err != nil {
 		return nil, err
@@ -137,6 +141,7 @@ func (a *App) deleteService(ctx context.Context, s *Service) {
 	// on the next new service and could be restored into it.
 	a.pruneBackups(s.ID, 0)
 	a.removeBuiltImages(ctx, s.ID, 0)
+	os.Remove(a.uploadPath(s.ID)) // ids are reused
 	for _, q := range []string{
 		`DELETE FROM services WHERE id = ?`, `DELETE FROM env WHERE service_id = ?`,
 		`DELETE FROM deployments WHERE service_id = ?`, `DELETE FROM metrics WHERE target = CAST(? AS TEXT)`,

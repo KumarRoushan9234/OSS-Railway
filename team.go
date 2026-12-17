@@ -220,13 +220,13 @@ func (a *App) inviteRole(token string) (int64, string, error) {
 
 // GET /api/join/{token}: what the invite is for, before the account is made.
 func (a *App) handleInviteInfo(w http.ResponseWriter, r *http.Request) {
-	if a.limiter.blocked(clientIP(r)) {
+	if a.limiter.blocked(a.clientIP(r)) {
 		httpError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
 	_, role, err := a.inviteRole(r.PathValue("token"))
 	if err != nil {
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusNotFound, err.Error())
 		return
 	}
@@ -235,7 +235,7 @@ func (a *App) handleInviteInfo(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/join {token, email, password}: creates the account and signs it in.
 func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
-	if a.limiter.blocked(clientIP(r)) {
+	if a.limiter.blocked(a.clientIP(r)) {
 		httpError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
@@ -248,7 +248,7 @@ func (a *App) handleJoin(w http.ResponseWriter, r *http.Request) {
 	}
 	inviteID, role, err := a.inviteRole(in.Token)
 	if err != nil {
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusUnauthorized, err.Error())
 		return
 	}

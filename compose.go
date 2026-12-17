@@ -62,7 +62,7 @@ type skipped struct {
 var shellVarRe = regexp.MustCompile(`\$\{?[A-Za-z_][A-Za-z0-9_]*`)
 
 // planCompose reads a docker-compose.yml. It only reads; nothing is created.
-func planCompose(src string, exists func(string) bool) (composePlan, error) {
+func planCompose(src string, taken func(string) string) (composePlan, error) {
 	plan := composePlan{Services: []plannedService{}, Skipped: []skipped{}}
 	if len(src) > maxComposeSize {
 		return plan, errors.New("the file is larger than 256 KB")
@@ -98,8 +98,9 @@ func planCompose(src string, exists func(string) bool) (composePlan, error) {
 		case !imageRe.MatchString(cs.Image):
 			plan.Skipped = append(plan.Skipped, skipped{raw, "the image name has unsupported characters (variables like ${TAG} are not filled in)"})
 			continue
-		case exists(name):
-			plan.Skipped = append(plan.Skipped, skipped{raw, "a service named " + name + " already exists"})
+		}
+		if why := taken(name); why != "" {
+			plan.Skipped = append(plan.Skipped, skipped{raw, why})
 			continue
 		}
 		ps := plannedService{Name: name, Image: cs.Image, Env: map[string]string{}, After: dependsOn(cs.DependsOn), Notes: []string{}}
@@ -271,13 +272,19 @@ func orderServices(services []plannedService) []plannedService {
 // POST /api/compose {yaml, create}: without create it returns the plan; with it, creates and deploys.
 func (a *App) handleCompose(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		YAML   string `json:"yaml"`
-		Create bool   `json:"create"`
+		YAML      string `json:"yaml"`
+		Create    bool   `json:"create"`
+		ProjectID int64  `json:"project_id"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
-	plan, err := planCompose(in.YAML, func(name string) bool { _, err := a.serviceByName(name); return err == nil })
+	plan, err := planCompose(in.YAML, func(name string) string {
+		if _, err := a.serviceByName(name); err == nil {
+			return "a service named " + name + " already exists"
+		}
+		return a.nameClash(name)
+	})
 	if err != nil {
 		httpError(w, http.StatusBadRequest, err.Error())
 		return
@@ -290,10 +297,14 @@ func (a *App) handleCompose(w http.ResponseWriter, r *http.Request) {
 		httpError(w, http.StatusBadRequest, "nothing to create")
 		return
 	}
+	if !a.projectExists(in.ProjectID) {
+		httpError(w, http.StatusBadRequest, "no such project")
+		return
+	}
 	var created []*Service
 	for i, ps := range orderServices(plan.Services) {
-		res, err := a.db.Exec(`INSERT INTO services(name, source, image, port, volume, x, y, created) VALUES(?, 'image', ?, ?, ?, ?, ?, ?)`,
-			ps.Name, ps.Image, ps.Port, ps.Volume, float64(i%4)*280, float64(i/4)*180, now())
+		res, err := a.db.Exec(`INSERT INTO services(name, source, image, port, volume, x, y, project_id, created) VALUES(?, 'image', ?, ?, ?, ?, ?, ?, ?)`,
+			ps.Name, ps.Image, ps.Port, ps.Volume, float64(i%4)*280, float64(i/4)*180, in.ProjectID, now())
 		if err != nil {
 			serverError(w, a, err)
 			return

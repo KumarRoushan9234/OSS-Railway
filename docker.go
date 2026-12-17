@@ -7,7 +7,11 @@ import (
 	"io"
 	"os/exec"
 	"strings"
+	"time"
 )
+
+// killWait bounds how long a cancelled command's children may keep its output open.
+const killWait = 5 * time.Second
 
 // docker runs the docker CLI with an argument list (never a shell string)
 // and returns trimmed stdout.
@@ -36,6 +40,7 @@ func dockerTo(ctx context.Context, w io.Writer, env []string, args ...string) er
 	cmd := exec.CommandContext(ctx, "docker", args...)
 	cmd.Stdout = w
 	cmd.Stderr = w
+	cmd.WaitDelay = killWait
 	if env != nil {
 		cmd.Env = env
 	}

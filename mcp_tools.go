@@ -48,6 +48,10 @@ type toolArgs struct {
 	YAML       string            `json:"yaml"`
 	Create     bool              `json:"create"`
 	Previews   *bool             `json:"previews"`
+	HealthPath *string           `json:"health_path"`
+	Predeploy  *string           `json:"predeploy_command"`
+	StartCmd   *string           `json:"start_command"`
+	BuildCmd   *string           `json:"build_command"`
 }
 
 func prop(kind, description string) map[string]any {
@@ -109,6 +113,9 @@ var controlTools = []mcpTool{
 		"yaml": prop("string", "The docker-compose.yml contents"), "create": prop("boolean", "true to create and deploy; default false returns the plan only")}), write: true},
 	{Name: "set_previews", Description: "Turn pull request previews on or off for a GitHub service. With previews on, every pull request from a branch of the same repository is deployed as <name>-pr-<number> with this service's variables, and removed when the pull request closes. Pull requests from forks are never built.", InputSchema: toolSchema([]string{"name", "previews"}, map[string]any{
 		"name": serviceName, "previews": prop("boolean", "true to deploy a preview of each pull request")}), write: true},
+	{Name: "set_deploy_settings", Description: "How an app is built, started and checked: health_path (a new version takes traffic only once it answers), predeploy_command (runs first, such as migrations; a failure stops the deploy), start_command and build_command. An empty string clears a setting. Takes effect on the next deploy.", InputSchema: toolSchema([]string{"name"}, map[string]any{
+		"name": serviceName, "health_path": prop("string", "e.g. /health"), "predeploy_command": prop("string", "e.g. npm run migrate"), "start_command": prop("string", "e.g. node server.js"), "build_command": prop("string", "e.g. npm run build")}), write: true},
+	{Name: "cancel_deploy", Description: "Stop a service's running or waiting deployment. The version now serving stays.", InputSchema: nameArg(), write: true},
 	{Name: "set_volume", Description: "Give an app a persistent folder (e.g. /data) that keeps its files across deploys, or remove it with an empty path. Takes effect on the next deploy.", InputSchema: toolSchema([]string{"name", "volume"}, map[string]any{
 		"name": serviceName, "volume": prop("string", "Absolute folder inside the container, or empty to remove")}), write: true},
 }
@@ -161,6 +168,23 @@ func servicePath(s *Service, tail string) string {
 // callControlTool handles the tools above. s is nil when no service name was given.
 func (a *App) callControlTool(ctx context.Context, name, bearer string, args toolArgs, s *Service) (any, error) {
 	switch name {
+	case "set_deploy_settings":
+		body := map[string]any{}
+		for key, v := range map[string]*string{"check_path": args.HealthPath, "predeploy": args.Predeploy, "start_cmd": args.StartCmd, "build_cmd": args.BuildCmd} {
+			if v != nil {
+				body[key] = *v
+			}
+		}
+		if len(body) == 0 {
+			return nil, errors.New("give at least one setting")
+		}
+		return a.apiCall(ctx, bearer, "PATCH", servicePath(s, ""), body)
+	case "cancel_deploy":
+		deps, err := a.recentDeployments(s.ID, 1)
+		if err != nil || len(deps) == 0 {
+			return nil, errors.New("no deployments yet")
+		}
+		return a.apiCall(ctx, bearer, "POST", "/api/deployments/"+strconv.FormatInt(deps[0].ID, 10)+"/cancel", nil)
 	case "list_env":
 		vars, err := a.env(s.ID)
 		if err != nil {

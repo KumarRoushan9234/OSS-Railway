@@ -3,7 +3,7 @@ export type Status = 'running' | 'stopped' | 'queued' | 'building' | 'deploying'
 export interface Service {
   id: number
   name: string
-  source: 'github' | 'git' | 'image' | 'postgres' | 'mysql' | 'redis' | 'mongo' | 'external'
+  source: 'github' | 'git' | 'image' | 'upload' | 'postgres' | 'mysql' | 'redis' | 'mongo' | 'external'
   repo: string
   branch: string
   image: string
@@ -19,6 +19,10 @@ export interface Service {
   previews: boolean
   parent_id: number // set on a pull request preview
   pr: number
+  predeploy: string
+  start_cmd: string
+  build_cmd: string
+  project_id: number
   x: number
   y: number
   created: number
@@ -74,6 +78,12 @@ export interface Overview {
   alerts: Alert[]
   github: boolean
   email: boolean
+  panel_url: string
+}
+
+export interface Project {
+  id: number
+  name: string
 }
 
 export type Role = 'admin' | 'member' | 'viewer'
@@ -127,6 +137,7 @@ export const sourceLabel: Record<Service['source'], string> = {
   github: 'GitHub',
   git: 'Git',
   image: 'Image',
+  upload: 'Folder',
   postgres: 'Postgres',
   mysql: 'MySQL',
   redis: 'Redis',

@@ -4,3 +4,4 @@ web/dist/
 oss-railway
 oss-railway.exe
 .env
+.context/

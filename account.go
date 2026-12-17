@@ -25,7 +25,7 @@ type auditEntry struct {
 
 func (a *App) audit(r *http.Request, actor, action, target string, status int) {
 	a.db.Exec(`INSERT INTO audit(ts, actor, ip, action, target, status) VALUES(?, ?, ?, ?, ?, ?)`,
-		now(), actor, clientIP(r), action, target, status)
+		now(), actor, a.clientIP(r), action, target, status)
 }
 
 type statusWriter struct {
@@ -48,7 +48,7 @@ func (s *statusWriter) Flush() {
 // Sign-in attempts are recorded whether they succeed or not.
 func (a *App) auditChanges(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/mcp" || r.URL.Path == "/api/github/webhook" {
+		if r.Method == http.MethodGet || !strings.HasPrefix(r.URL.Path, "/api/") || r.URL.Path == "/api/mcp" || r.URL.Path == "/api/github/webhook" || strings.HasPrefix(r.URL.Path, "/api/terminal/") {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -123,7 +123,7 @@ func (a *App) handleAudit(w http.ResponseWriter, r *http.Request) {
 // POST /api/password {current, new, code}: needs the current password, and a 2FA code when 2FA is on.
 // Every other session is signed out.
 func (a *App) handleChangePassword(w http.ResponseWriter, r *http.Request) {
-	if a.limiter.blocked(clientIP(r)) {
+	if a.limiter.blocked(a.clientIP(r)) {
 		httpError(w, http.StatusTooManyRequests, "too many attempts, try again later")
 		return
 	}
@@ -137,12 +137,12 @@ func (a *App) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if a.checkPassword(uid, in.Current) != nil {
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusUnauthorized, "current password is wrong")
 		return
 	}
 	if secret, _ := a.userTOTP(uid); secret != "" && !a.checkSecondFactor(uid, in.Code) {
-		a.limiter.fail(clientIP(r))
+		a.limiter.fail(a.clientIP(r))
 		httpError(w, http.StatusUnauthorized, "wrong authenticator code")
 		return
 	}

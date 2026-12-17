@@ -8,7 +8,8 @@
   },
   "files": [
     "bin/oss-railway.js",
-    "bin/mcp-bridge.js"
+    "bin/mcp-bridge.js",
+    "bin/up.js"
   ],
   "engines": {
     "node": ">=18"

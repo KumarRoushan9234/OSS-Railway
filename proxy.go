@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -10,6 +11,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 const caddyContainer = "ossr-caddy"
@@ -45,15 +47,20 @@ func (a *App) ensureProxy(ctx context.Context) error {
 		appliedProxyConf = ""
 		proxyMu.Unlock()
 	}
+	if err := a.ensureAllNetworks(ctx); err != nil {
+		return err
+	}
 	return a.reloadProxy(ctx)
 }
 
 func dashedIP(ip string) string { return strings.ReplaceAll(ip, ".", "-") }
 
 // panelHost is the HTTPS hostname of the dashboard ("" = only plain http on the IP).
-func (a *App) panelHost() string {
-	if d := a.setting("panel_domain"); d != "" {
-		return d
+func (a *App) panelHost() string { return a.panelHostFor(a.setting("panel_domain")) }
+
+func (a *App) panelHostFor(domain string) string {
+	if domain != "" {
+		return domain
 	}
 	if a.cfg.PublicIP != "" {
 		return dashedIP(a.cfg.PublicIP) + ".sslip.io"
@@ -62,18 +69,24 @@ func (a *App) panelHost() string {
 }
 
 // serviceHosts are the hostnames routed to an app: its custom domain plus a default one.
-func (a *App) serviceHosts(s *Service) []string {
+func (a *App) serviceHosts(s *Service) []string { return a.hostsFor(s, a.setting("base_domain")) }
+
+func (a *App) hostsFor(s *Service, base string) []string {
 	var hosts []string
 	if s.Domain != "" {
 		hosts = append(hosts, s.Domain)
 	}
-	switch base := a.setting("base_domain"); {
+	var own string
+	switch {
 	case base != "":
-		hosts = append(hosts, s.Name+"."+base)
+		own = s.Name + "." + base
 	case a.cfg.PublicIP != "":
-		hosts = append(hosts, s.Name+"."+dashedIP(a.cfg.PublicIP)+".sslip.io")
+		own = s.Name + "." + dashedIP(a.cfg.PublicIP) + ".sslip.io"
 	default:
-		hosts = append(hosts, s.Name+".localhost")
+		own = s.Name + ".localhost"
+	}
+	if own != s.Domain {
+		hosts = append(hosts, own)
 	}
 	return hosts
 }
@@ -99,6 +112,7 @@ type route struct {
 
 // caddyfile renders the full proxy config. Every host was validated on input,
 // and is validated again here so a bad row can never inject Caddy directives.
+// A host is listed once: the dashboard keeps its own, then the first route that has it.
 func caddyfile(email, panelHost, panelUpstream string, routes []route) string {
 	var b strings.Builder
 	if email != "" && !strings.ContainsAny(email, " \n{}") {
@@ -106,14 +120,17 @@ func caddyfile(email, panelHost, panelUpstream string, routes []route) string {
 	}
 	// Plain-http catch-all so a fresh server answers on http://<ip> before any domain exists.
 	fmt.Fprintf(&b, ":80 {\n\treverse_proxy %s\n}\n\n", panelUpstream)
+	listed := map[string]bool{}
 	if panelHost != "" && validHost(panelHost) {
+		listed[panelHost] = true
 		fmt.Fprintf(&b, "%s {\n\treverse_proxy %s\n}\n\n", panelHost, panelUpstream)
 	}
 	sort.Slice(routes, func(i, j int) bool { return routes[i].upstream < routes[j].upstream })
 	for _, r := range routes {
 		var addrs []string
 		for _, h := range r.hosts {
-			if validHost(h) {
+			if validHost(h) && !listed[h] {
+				listed[h] = true
 				addrs = append(addrs, siteAddr(h))
 			}
 		}
@@ -170,7 +187,11 @@ func (a *App) reloadProxy(ctx context.Context) error {
 // started before aliases existed keeps its own name until its next deploy.
 func routeUpstream(s *Service, aliases []string) string {
 	host := s.Container
-	if alias := networkAlias(s); alias != "" && slices.Contains(aliases, alias) {
+	switch alias := networkAlias(s); {
+	case alias == "":
+	case slices.Contains(aliases, routeAlias(s)):
+		host = routeAlias(s)
+	case slices.Contains(aliases, alias):
 		host = alias
 	}
 	return fmt.Sprintf("%s:%d", host, s.Port)
@@ -191,4 +212,37 @@ func containerAliases(ctx context.Context, containers []string) map[string][]str
 		}
 	}
 	return out
+}
+
+// proxyPeer remembers Caddy's address on the Docker network.
+type proxyPeer struct {
+	mu     sync.Mutex
+	ips    []net.IP
+	at     time.Time
+	lookup func(ctx context.Context, host string) ([]string, error) // tests replace it
+}
+
+const proxyPeerTTL = 10 * time.Second // Caddy gets a new address when its container is recreated
+
+// is reports whether ip is Caddy's.
+func (p *proxyPeer) is(ip net.IP) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if ip == nil {
+		return false
+	}
+	if time.Since(p.at) > proxyPeerTTL {
+		lookup := p.lookup
+		if lookup == nil {
+			lookup = net.DefaultResolver.LookupHost
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		found, _ := lookup(ctx, caddyContainer)
+		p.ips, p.at = nil, time.Now()
+		for _, f := range found {
+			p.ips = append(p.ips, net.ParseIP(f))
+		}
+	}
+	return slices.ContainsFunc(p.ips, ip.Equal)
 }

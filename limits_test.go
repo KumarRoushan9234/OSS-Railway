@@ -12,14 +12,28 @@ import (
 )
 
 // Apps, databases and cron jobs all start with the same limits, and swap never adds to memory.
-func TestLimitArgs(t *testing.T) {
-	if got := limitArgs(&Service{}); len(got) != 0 {
-		t.Fatalf("no limits: %v", got)
+func TestResourceLimits(t *testing.T) {
+	a := &App{cfg: Config{Network: "ossr"}}
+	none := &Service{ID: 1, Name: "web"}
+	limited := &Service{ID: 1, Name: "web", Source: "postgres", CPU: 0.5, Memory: 256}
+	job := &cronJob{ID: 2, Command: "true"}
+	for name, h := range map[string]engineHostConfig{
+		"app":      a.appContainer(none, 1, "c", "img", nil).body().HostConfig,
+		"database": a.databaseContainer(&Service{Name: "db", Source: "postgres"}, nil).body().HostConfig,
+		"cron":     a.cronContainer(none, job, "img", nil, "c").body().HostConfig,
+	} {
+		if h.NanoCPUs != 0 || h.Memory != 0 || h.MemorySwap != 0 {
+			t.Errorf("%s without limits: %+v", name, h)
+		}
 	}
-	got := limitArgs(&Service{CPU: 0.5, Memory: 256})
-	want := []string{"--cpus", "0.50", "--memory", "256m", "--memory-swap", "256m"}
-	if !slices.Equal(got, want) {
-		t.Fatalf("got %v, want %v", got, want)
+	for name, h := range map[string]engineHostConfig{
+		"app":      a.appContainer(limited, 1, "c", "img", nil).body().HostConfig,
+		"database": a.databaseContainer(limited, nil).body().HostConfig,
+		"cron":     a.cronContainer(limited, job, "img", nil, "c").body().HostConfig,
+	} {
+		if h.NanoCPUs != 500_000_000 || h.Memory != 256<<20 || h.MemorySwap != 256<<20 {
+			t.Errorf("%s limits: cpu %d, memory %d, swap %d", name, h.NanoCPUs, h.Memory, h.MemorySwap)
+		}
 	}
 }
 

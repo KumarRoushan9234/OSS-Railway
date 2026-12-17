@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strconv"
 	"time"
 )
@@ -62,6 +61,16 @@ var dbTemplates = map[string]dbTemplate{
 func dbContainer(s *Service) string { return "ossr-" + s.Name }
 func dbVolume(s *Service) string    { return "ossr-" + s.Name + "-data" }
 
+// databaseContainer keeps its data in its own volume and is reached by its container name.
+func (a *App) databaseContainer(s *Service, vars map[string]string) containerSpec {
+	t := dbTemplates[s.Source]
+	return containerSpec{
+		Name: dbContainer(s), Image: t.image, Cmd: t.cmd, Env: vars, Network: a.network(s.ProjectID), Restart: true,
+		Labels:  map[string]string{"ossr.service": strconv.FormatInt(s.ID, 10)},
+		LogOpts: logRotation, Binds: []string{dbVolume(s) + ":" + t.data}, CPU: s.CPU, MemoryMB: s.Memory,
+	}
+}
+
 // startDatabase runs the database container, or starts it again if it exists.
 func (a *App) startDatabase(ctx context.Context, s *Service, logw io.Writer) error {
 	t := dbTemplates[s.Source]
@@ -79,25 +88,15 @@ func (a *App) startDatabase(ctx context.Context, s *Service, logw io.Writer) err
 		if err != nil {
 			return err
 		}
+		if err := a.ensureNetworks(ctx, s.ProjectID); err != nil {
+			return err
+		}
 		fmt.Fprintf(logw, "==> Pulling %s\n", t.image)
-		if err := dockerTo(ctx, logw, nil, "pull", t.image); err != nil {
+		if err := a.pull(ctx, t.image, logw); err != nil {
 			return fmt.Errorf("pull failed: %w", err)
 		}
-		args := []string{"run", "-d", "--name", name, "--network", a.cfg.Network,
-			"--restart", "unless-stopped",
-			"--label", "ossr.service=" + strconv.FormatInt(s.ID, 10),
-			"--log-opt", "max-size=10m", "--log-opt", "max-file=3",
-			"-v", dbVolume(s) + ":" + t.data}
-		args = append(args, limitArgs(s)...)
-		cmdEnv := os.Environ()
-		for _, k := range sortedKeys(vars) {
-			args = append(args, "-e", k)
-			cmdEnv = append(cmdEnv, k+"="+vars[k])
-		}
-		args = append(args, t.image)
-		args = append(args, t.cmd...)
 		fmt.Fprintf(logw, "==> Starting %s\n", name)
-		if err := dockerTo(ctx, logw, cmdEnv, args...); err != nil {
+		if err := a.runDetached(ctx, a.databaseContainer(s, vars), logw); err != nil {
 			return fmt.Errorf("database did not start: %w", err)
 		}
 	}
