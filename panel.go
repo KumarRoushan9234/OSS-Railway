@@ -267,6 +267,11 @@ func (a *App) startPanelUpdate(ctx context.Context) error {
 	if newID == oldID {
 		return errors.New("already on the newest image; the release may still be publishing, try again in a few minutes")
 	}
+	if isOfficialImage(image) {
+		if err := a.verifyRelease(ctx, newID); err != nil {
+			return err
+		}
+	}
 	docker(ctx, "rm", "-f", updaterName)
 	cmd := exec.CommandContext(ctx, "docker", "run", "-d", "--rm", "--name", updaterName,
 		"-v", "/var/run/docker.sock:/var/run/docker.sock", "-e", "OSSR_PUBLIC_IP",

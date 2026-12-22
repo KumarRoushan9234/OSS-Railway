@@ -253,7 +253,7 @@ func TestPullRequestPreviews(t *testing.T) {
 	a := ts.a
 	a.setSecretSetting("gh_webhook_secret", "whsec")
 	a.db.Exec(`INSERT INTO services(id, name, source, repo, branch, port, created) VALUES(1, 'web', 'github', 'acme/app', 'main', 3000, 0), (2, 'site', 'git', 'https://x/y', '', 0, 0)`)
-	a.setEnv(1, map[string]string{"API_KEY": "k"})
+	a.setEnv(1, map[string]string{"API_KEY": "production", "PREVIEW_API_KEY": "test-only"})
 	if code, _ := ts.call("ossr_full", "PATCH", "/api/services/2", `{"previews":true}`); code != 400 {
 		t.Error("previews need a GitHub service")
 	}
@@ -283,8 +283,8 @@ func TestPullRequestPreviews(t *testing.T) {
 	if p == nil || p.Name != "web-pr-12" || p.Branch != "feature/login" || p.AutoDeploy || p.Port != 3000 {
 		t.Fatalf("preview: %+v", p)
 	}
-	if env, _ := a.env(p.ID); env["API_KEY"] != "k" {
-		t.Error("the preview has the parent's variables")
+	if env, _ := a.env(p.ID); env["API_KEY"] != "test-only" || len(env) != 1 {
+		t.Errorf("the preview gets only the PREVIEW_ variables, not the parent's: %v", env)
 	}
 	hook("synchronize", 12, "acme/app")
 	var count int

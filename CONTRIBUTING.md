@@ -24,4 +24,4 @@ Self-hosted Railway-like PaaS. One Go binary (API + embedded dashboard) that dri
 - Service variables never go into a CLI's environment (it reads DOCKER_HOST, DOCKER_CONFIG, LD_PRELOAD…): containers that carry them are created through the Engine API (`engine.go`), and builds get them as `--secret src=` files
 - Audit: every non-GET `/api` request is logged by middleware; never log request bodies
 - Security routes (tokens, 2FA, passkeys, password) use `authSession` and team, the dashboard tunnel and GitHub App setup use `adminSession` (browser only); `auth` and `admin` also accept API tokens (the desktop app runs the dashboard on a token). App tunnels and local connections (`apptunnels.go`) are `admin`; the desktop proxy adds `/__ossr/browser` and `/__ossr/ports`
-- Docs: `docs/PRD.md`, `docs/RESEARCH.md`, `docs/ROADMAP.md`; website in `site/`
+- Docs: `docs/ROADMAP.md`, `docs/TEST-CHECKLIST.md`, `docs/COMPARISON.md`; website in `site/`

@@ -87,6 +87,11 @@ func (a *App) externalContainers(ctx context.Context) ([]externalContainer, erro
 
 // GET /api/external
 func (a *App) handleExternal(w http.ResponseWriter, r *http.Request) {
+	// Only an admin can adopt, so only an admin is offered the list.
+	if a.userRole(uidFrom(r)) != roleAdmin {
+		writeJSON(w, []externalContainer{})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	list, err := a.externalContainers(ctx)

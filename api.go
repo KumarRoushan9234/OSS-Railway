@@ -112,7 +112,7 @@ func (a *App) routes(dist fs.FS) http.Handler {
 	m.HandleFunc("POST /api/tunnel", a.adminSession(a.handleTunnelStart))
 	m.HandleFunc("DELETE /api/tunnel", a.adminSession(a.handleTunnelStop))
 	m.HandleFunc("GET /api/external", a.auth(a.handleExternal))
-	m.HandleFunc("POST /api/adopt", a.auth(a.handleAdopt))
+	m.HandleFunc("POST /api/adopt", a.admin(a.handleAdopt))
 	m.HandleFunc("POST /api/services/{id}/stop", a.auth(a.handleStop))
 	m.HandleFunc("POST /api/services/{id}/start", a.auth(a.handleStart))
 	m.HandleFunc("GET /api/logs/search", a.auth(a.handleLogSearch))
@@ -224,6 +224,12 @@ func (a *App) serviceFromPath(w http.ResponseWriter, r *http.Request) (*Service,
 	s, err := a.service(id)
 	if err != nil {
 		httpError(w, http.StatusNotFound, "service not found")
+		return nil, false
+	}
+	// An adopted container was made outside the panel, and other things may depend on it, so only
+	// an admin may change it.
+	if s.IsExternal() && r.Method != http.MethodGet && a.userRole(uidFrom(r)) != roleAdmin {
+		httpError(w, http.StatusForbidden, "only an admin can change an adopted container")
 		return nil, false
 	}
 	return s, true

@@ -57,6 +57,8 @@ export function ServicePanel({ service: s, services, projects, browser, tab, fir
   const isDb = s.kind === 'database'
   const isExt = s.source === 'external'
   const tabs = isExt ? ['logs', 'metrics', 'settings'] : ['deployments', 'logs', 'variables', 'metrics', ...(isDb ? [] : ['cron']), ...(isDb || s.volume ? ['backups'] : []), 'settings']
+  // Only an admin may change an adopted container.
+  const canRun = admin || !isExt
   // A shell is for an admin in a browser: a token can't open one.
   if (admin && browser && s.status === 'running') tabs.splice(tabs.length - 1, 0, 'terminal')
   // An adopted container has no deployments: open on its logs.
@@ -105,15 +107,15 @@ export function ServicePanel({ service: s, services, projects, browser, tab, fir
             ))}
           </div>
           <div className="row">
-            {s.status === 'running' && (
+            {canRun && s.status === 'running' && (
               <button className={isDb || isExt ? undefined : 'hide-sm'} onClick={() => act(() => api(`/services/${s.id}/restart`, { method: 'POST' }).then(onChange))}>
                 Restart
               </button>
             )}
-            {s.status === 'running' && (isExt || isDb) && (
+            {canRun && s.status === 'running' && (isExt || isDb) && (
               <button onClick={() => act(() => api(`/services/${s.id}/stop`, { method: 'POST' }).then(onChange))}>Stop</button>
             )}
-            {isExt && s.status !== 'running' && (
+            {canRun && isExt && s.status !== 'running' && (
               <button className="primary" onClick={() => act(() => api(`/services/${s.id}/start`, { method: 'POST' }).then(onChange))}>
                 Start
               </button>
@@ -701,7 +703,7 @@ function Settings({ s, projects, admin, onError, onChange }: { s: Service; proje
             </label>
             {form.previews && (
               <p className="muted" style={{ fontSize: 13 }}>
-                Each preview gets this service's variables. Pull requests from forks are not built.
+                Previews get only variables named PREVIEW_…, without the prefix. Pull requests from forks are not built.
               </p>
             )}
           </>

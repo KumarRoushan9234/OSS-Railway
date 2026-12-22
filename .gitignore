@@ -5,3 +5,12 @@ oss-railway
 oss-railway.exe
 .env
 .context/
+.claude/
+CLAUDE.md
+*.exe
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+desktop/target/

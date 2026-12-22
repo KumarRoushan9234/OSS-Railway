@@ -10,10 +10,24 @@ import (
 
 // Pull request previews: when a GitHub service has previews on, each pull request from a branch
 // of the same repository gets its own service, <name>-pr-<number>, with the parent's settings and
-// variables, redeployed on every push to the pull request and removed when it is closed.
+// its PREVIEW_ variables, redeployed on every push to the pull request and removed when it is closed.
 // Pull requests from forks are never built: their code would run with this service's secrets.
 
 const maxPreviews = 5 // per service, so a burst of pull requests cannot fill a small server
+
+const previewPrefix = "PREVIEW_"
+
+// previewEnv keeps a pull request's code, which nobody has reviewed yet, away from production
+// secrets: a preview gets only the variables written for previews, without their prefix.
+func previewEnv(parent map[string]string) map[string]string {
+	out := map[string]string{}
+	for k, v := range parent {
+		if name, ok := strings.CutPrefix(k, previewPrefix); ok && name != "" {
+			out[name] = v
+		}
+	}
+	return out
+}
 
 type pullRequestEvent struct {
 	Action      string `json:"action"`
@@ -115,7 +129,7 @@ func (a *App) createPreview(parent *Service, pr int, branch string) (*Service, e
 	id, _ := res.LastInsertId()
 	vars, err := a.env(parent.ID)
 	if err == nil {
-		err = a.setEnv(id, vars)
+		err = a.setEnv(id, previewEnv(vars))
 	}
 	if err != nil {
 		return nil, err

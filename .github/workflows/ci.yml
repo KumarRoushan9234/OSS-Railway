@@ -116,6 +116,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write # keyless signing: the signature names this workflow
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -125,7 +126,11 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: v3.1.7 # keep on the same major version as signature.go
       - uses: docker/build-push-action@v6
+        id: build
         with:
           context: .
           platforms: linux/amd64,linux/arm64
@@ -133,12 +138,18 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
           tags: |
-            ghcr.io/kumarroushan9234/oss-railway:latest
             ghcr.io/kumarroushan9234/oss-railway:${{ needs.version.outputs.version }}
             ghcr.io/kumarroushan9234/oss-railway:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ needs.version.outputs.version }}
+      # Panels refuse an unsigned update, so :latest moves only after the image is signed.
+      - name: Sign, then publish as latest
+        env:
+          IMAGE: ghcr.io/kumarroushan9234/oss-railway@${{ steps.build.outputs.digest }}
+        run: |
+          cosign sign --yes "$IMAGE"
+          docker buildx imagetools create -t ghcr.io/kumarroushan9234/oss-railway:latest "$IMAGE"
 
   desktop:
     needs: version

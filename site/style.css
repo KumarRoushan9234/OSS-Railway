@@ -58,6 +58,8 @@ p { margin: 0; }
 
 /* Section frame and the "track" motif */
 .block { padding: 96px 0; }
+.demo { padding: 48px 0 0; }
+.demo video { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow); background: var(--board); }
 .track { height: 12px; background: repeating-linear-gradient(90deg, var(--line) 0 2px, transparent 2px 16px); position: relative; }
 .track::before, .track::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--line); }
 .track::before { top: 2px; } .track::after { bottom: 2px; }
