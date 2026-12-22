@@ -105,7 +105,7 @@ func (a *App) handleExternal(w http.ResponseWriter, r *http.Request) {
 
 var slugRe = regexp.MustCompile(`[^a-z0-9-]+`)
 
-// serviceNameFor turns a container name into a free, valid service name: "kx-gateway" stays,
+// serviceNameFor turns a container name into a free, valid service name: "shop-gateway" stays,
 // "My_App.1" becomes "my-app-1", a clash gets "-2".
 func (a *App) serviceNameFor(container string) string {
 	base := strings.Trim(slugRe.ReplaceAllString(strings.ToLower(container), "-"), "-")

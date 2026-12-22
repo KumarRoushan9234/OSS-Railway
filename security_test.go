@@ -319,7 +319,7 @@ func TestAdoptedContainersAreNeverRebuiltOrRerouted(t *testing.T) {
 	a := testApp(t)
 	a.db.Exec(`INSERT INTO users(id, email, pass_hash, created) VALUES(1, 'a@b.c', 'x', 0)`)
 	a.db.Exec(`INSERT INTO api_tokens(name, token_hash, scope, created) VALUES('f', ?, 'full', 0)`, sha256Hex("ossr_full"))
-	a.db.Exec(`INSERT INTO services(id, name, source, image, port, container, created) VALUES(1, 'kx-gateway', 'external', 'scraper/gateway:local', 8710, 'kx-gateway', 0)`)
+	a.db.Exec(`INSERT INTO services(id, name, source, image, port, container, created) VALUES(1, 'shop-gateway', 'external', 'scraper/gateway:local', 8710, 'shop-gateway', 0)`)
 	s, _ := a.service(1)
 	if _, err := a.deploy(s, "test", ""); err != errExternal {
 		t.Fatalf("deploy of an adopted container must be refused, got %v", err)
@@ -353,15 +353,15 @@ func TestAdoptedContainersAreNeverRebuiltOrRerouted(t *testing.T) {
 func TestAdoptNamingAndSystemContainers(t *testing.T) {
 	a := testApp(t)
 	a.db.Exec(`INSERT INTO services(name, source, created) VALUES('web', 'image', 0)`)
-	for in, want := range map[string]string{"kx-gateway": "kx-gateway", "My_App.1": "my-app-1", "web": "web-2", "123api": "c-123api", "caddy": "my-caddy"} {
+	for in, want := range map[string]string{"shop-gateway": "shop-gateway", "My_App.1": "my-app-1", "web": "web-2", "123api": "c-123api", "caddy": "my-caddy"} {
 		if got := a.serviceNameFor(in); got != want {
 			t.Errorf("%s -> %s, want %s", in, got, want)
 		}
 	}
-	if !systemContainer("ossr-panel", nil) || !systemContainer("ossr-web-3", map[string]string{"ossr.service": "3"}) || systemContainer("kx-gateway", map[string]string{}) {
+	if !systemContainer("ossr-panel", nil) || !systemContainer("ossr-web-3", map[string]string{"ossr.service": "3"}) || systemContainer("shop-gateway", map[string]string{}) {
 		t.Fatal("system container detection wrong")
 	}
-	if l := parseLabels("com.docker.compose.project=scraperupstream,a=b"); l["com.docker.compose.project"] != "scraperupstream" {
+	if l := parseLabels("com.docker.compose.project=shop,a=b"); l["com.docker.compose.project"] != "shop" {
 		t.Fatalf("labels: %v", l)
 	}
 }

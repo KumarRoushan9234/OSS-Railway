@@ -72,7 +72,7 @@ Full pass on the VM panel (v0.7.0) on 2026-12-09. Test services were named `it-*
 
 ## Cleanup
 - [x] All `it-*` services, containers, volumes, tunnels, Caddy routes and test images removed
-- [x] Your services untouched: n8n, n8n-db, oss-railway-test-app, kx-*, keiro-*
+- [x] Other services on the server untouched
 
 ## Bugs found and fixed (in the next release)
 - **Fixed: every deploy dropped requests to every site and the dashboard.** Caddy routed to each deploy's container name, so each deploy reloaded Caddy, and a reload resets connections mid-handshake. 10 of 165 requests failed over 3 redeploys. Caddy now routes to the app's network alias, which stays the same across deploys, and an unchanged config is not reloaded: 0 of 2704 failed over 5 redeploys. Creating or deleting a service, or changing a domain, still reloads Caddy (a Caddy limitation).

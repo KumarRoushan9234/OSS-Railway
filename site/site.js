@@ -15,6 +15,10 @@ const menu = $('.menu')
 menu?.addEventListener('click', () => menu.setAttribute('aria-expanded', $('.links').classList.toggle('open')))
 $$('.links a').forEach((a) => a.addEventListener('click', () => { $('.links').classList.remove('open'); menu?.setAttribute('aria-expanded', 'false') }))
 
+// ---- demo video: phones get the portrait cut (see <source media>), so its poster must match ----
+const demo = $('.demo video')
+if (demo && matchMedia('(max-width: 720px)').matches) demo.poster = 'demo-phone.jpg'
+
 // ---- copy buttons ----
 document.addEventListener('click', async (e) => {
   const btn = e.target.closest('[data-copy]')

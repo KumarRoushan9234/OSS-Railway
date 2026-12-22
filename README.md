@@ -6,9 +6,13 @@
 
 Open source · self-hosted · one command to install · one Go binary, one SQLite file, no telemetry
 
+[![release](https://img.shields.io/github/v/release/KumarRoushan9234/OSS-Railway)](https://github.com/KumarRoushan9234/OSS-Railway/releases) [![ci](https://github.com/KumarRoushan9234/OSS-Railway/actions/workflows/ci.yml/badge.svg)](https://github.com/KumarRoushan9234/OSS-Railway/actions/workflows/ci.yml) [![license](https://img.shields.io/github/license/KumarRoushan9234/OSS-Railway)](LICENSE)
+
 [Website](https://kumarroushan9234.github.io/OSS-Railway/) · [Docs](https://kumarroushan9234.github.io/OSS-Railway/docs.html) · [Roadmap](docs/ROADMAP.md) · [Security](SECURITY.md)
 
 <a href="https://kumarroushan9234.github.io/OSS-Railway/#demo"><img src="docs/demo.gif" alt="Demo of the OSS Railway dashboard" width="840"></a>
+
+[Watch the demo video](https://kumarroushan9234.github.io/OSS-Railway/#demo)
 
 </div>
 
@@ -35,6 +39,18 @@ npx oss-railway setup azureuser@YOUR_SERVER_IP -i path/to/key.pem
 ```
 
 It installs Docker if needed, starts the panel and Caddy, and prints a dashboard address and a one-time setup code. Open the address, enter the code, create your account, deploy. The installer only adds rules to a firewall that is already on, and never touches containers it didn't create.
+
+## Why this one
+
+It is small. The panel and its proxy use about **41 MB** of memory idle, so they fit beside your apps on a cheap server.
+
+| | OSS Railway | Dokploy | Coolify |
+|---|---|---|---|
+| Idle memory | 41 MB | about 350 MB | 500 MB to 1.2 GB |
+| Several servers from one panel | no | yes | yes |
+| Maturity | alpha | established | established |
+
+Ours is one reading on Docker Desktop; the others are third-party figures. Sources and how to measure: [docs/COMPARISON.md](docs/COMPARISON.md).
 
 ## What you get
 
@@ -75,7 +91,7 @@ It installs Docker if needed, starts the panel and Caddy, and prints a dashboard
 | One-line install, HTTPS, update by re-running | Tested on one Azure Ubuntu 24.04 VM (an earlier release; that VM no longer exists) |
 | Other distros, ARM servers, 1 GB servers, private registries, desktop app on the latest version | **Not tested yet** |
 
-Compared with other platforms: [docs/COMPARISON.md](docs/COMPARISON.md). Details: [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
+Details: [docs/ROADMAP.md](docs/ROADMAP.md) and [docs/TEST-CHECKLIST.md](docs/TEST-CHECKLIST.md).
 
 ## Security
 
